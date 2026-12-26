@@ -13,7 +13,7 @@ local function root(k) return G.meta.root[k] or 0 end
 local function paint()
   local lg,sin,cos,floor=love.graphics,math.sin,math.cos,math.floor
   local BK,BD,BL='#8a5a34','#5f3a22','#b5794a'
-  local function R(x,y,w,h,c) A.col(c) lg.rectangle('fill',floor(x+.5),floor(y+.5),floor(w+.5),floor(h+.5)) end
+  local function R(x,y,w,h,c) A.col(c) A.rect(floor(x+.5),floor(y+.5),floor(w+.5),floor(h+.5)) end
   lg.push('all') lg.reset() img=img or lg.newCanvas(180,250,{dpiscale=1}) img:setFilter('nearest','nearest') lg.setCanvas(img) lg.clear()
   for i,c in ipairs{'#ffd9b8','#ffe6c4','#fff0d2','#e9f5c8'} do R(0,(i-1)*48,180,49,c) end
   for _,c in ipairs{{24,26,9},{150,20,11}} do for j=-floor(c[3]/2),floor(c[3]/2) do R(c[1]-c[3],c[2]+j,c[3]*2+j,1,'#ffffff') end end

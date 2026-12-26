@@ -7,14 +7,22 @@ local HC={} -- 색 글자('#rrggbb')를 바로 쓰기
 function A.col(s,a) local c=s if type(s)=='string' then c=HC[s] or A.hex(s) HC[s]=c end lg.setColor(c[1],c[2],c[3],a or c[4] or 1) end
 function A.load()
   lg.setDefaultFilter('nearest','nearest')
-  A.img,A.faces,A.title=lg.newImage('assets/sprites.png'),lg.newImage('assets/faces.png'),lg.newImage('assets/title.png')
+  -- 그림판 아래에 흰 칸과 타원을 덧붙인다. 네모와 그림자까지 한 그림판에서 찍어야 그리기 명령이 한 번으로 묶인다
+  local src=love.image.newImageData('assets/sprites.png') local sw,sh=src:getDimensions() local big=love.image.newImageData(sw,sh+36) big:paste(src,0,0,0,0,sw,sh)
+  for y=0,5 do for x=0,5 do big:setPixel(x,sh+2+y,1,1,1,1) end end
+  for y=0,31 do for x=0,63 do if ((x-31.5)/32)^2+((y-15.5)/16)^2<=1 then big:setPixel(x+10,sh+2+y,1,1,1,1) end end end
+  A.img,A.faces,A.title=lg.newImage(big),lg.newImage('assets/faces.png'),lg.newImage('assets/title.png')
   A.q,A.fq={}, {}
   local w,h=A.img:getDimensions() for k,a in pairs(AT) do A.q[k]=lg.newQuad(a[1],a[2],a[3],a[4],w,h) end
+  A.one,A.disc=lg.newQuad(2,sh+4,1,1,w,h),lg.newQuad(10,sh+2,64,32,w,h)
   w,h=A.faces:getDimensions() for k,a in pairs(FA) do A.fq[k]={lg.newQuad(a[1]*128,a[2]*128,128,128,w,h),lg.newQuad(a[1]*128+16,a[2]*128+6,96,96,w,h)} end
   local d=love.image.newImageData(64,64)
   d:mapPixel(function(x,y) local r=math.sqrt((x-31.5)^2+(y-31.5)^2)/32 return 1,1,1,math.max(0,1-r) end)
   A.glow=lg.newImage(d) A.glow:setFilter('linear','linear')
 end
+function A.anchor(k) local a=AT[k] return a[5],a[6] end
+function A.rect(x,y,w,h) lg.draw(A.img,A.one,x,y,0,w,h) end
+function A.oval(x,y,rx,ry) lg.draw(A.img,A.disc,x-rx,y-ry,0,rx/32,ry/16) end
 function A.size(k) local a=AT[k] return a[3],a[4] end
 -- 좌우를 뒤집을 수 있는 찍기(병사용)
 function A.man(k,x,y,flip,s) local a=AT[k] s=s or 1 lg.draw(A.img,A.q[k],math.floor(x+.5)+(flip and a[5]*s or -a[5]*s),math.floor(y-a[6]*s+.5),0,flip and -s or s,s) end

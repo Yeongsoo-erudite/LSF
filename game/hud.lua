@@ -8,7 +8,8 @@ local TD={forest='벌목장 +50%, 부대 피해 -20%.',field='둔전 +50%.',moun
 local RES={{'wood','목재'},{'food','군량'},{'sp','신력'},{'coin','엽전'}}
 H.RES=RES
 function H.dirs(p) local t={} for i,s in ipairs(p.sides) do t[i]=SIDE[s+1]:gsub('쪽','') end return table.concat(t,'·') end
-function H.income() local h=E.harvest(G.S) h.food=h.food-E.upkeep(G.S) h.coin=0 return h end
+local inc,incT,incS,incK
+function H.income() local S=G.S local k=S.day*1000+S.cmd*100+S.wood+S.food*7 if incS==S and incK==k and G.time-incT<.4 then return inc end incS,incK,incT=S,k,G.time local h=E.harvest(G.S) h.food=h.food-E.upkeep(G.S) h.coin=0 inc=h return h end
 
 local function icButton(x,y,n,fn,draw) U.button(x,y,n,n,'',fn,{draw=draw}) end
 local function top(x,y,w)
@@ -34,9 +35,10 @@ local function float(x,y,w,h,ic,lines,fn,o) o=o or {}
   U.button(x,y,w,h,'',fn,o)
 end
 -- 아군과 요괴의 머릿수를 겨루는 막대
+local fa,fb,ft=0,0,-1
 local function force(x,y,w)
-  local S,N=G.S,G.N local a,b=E.army(S),0
-  if N then for _,e in ipairs(N.en) do b=b+math.max(1,math.ceil(E.horde(S,e)*e.hp/e.mx)) end for _,e in ipairs(N.sp) do b=b+E.horde(S,e) end else for _,e in ipairs(E.waves(S)) do b=b+E.horde(S,e) end end
+  local S,N=G.S,G.N local a,b=fa,fb
+  if G.time-ft<.15 and G.time>=ft then elseif N then a,b=E.army(S),0 for _,e in ipairs(N.en) do b=b+math.max(1,math.ceil(E.horde(S,e)*e.hp/e.mx)) end for _,e in ipairs(N.sp) do b=b+E.horde(S,e) end else a,b=E.army(S),0 for _,e in ipairs(E.waves(S)) do b=b+E.horde(S,e) end end if a~=fa or b~=fb or G.time-ft>=.15 or G.time<ft then ft=G.time end fa,fb=a,b
   U.box(x,y,w,10,'#7b3f9e',nil,2) U.rect(x,y,math.floor(w*a/math.max(1,a+b)),10,'#38a596') U.rect(x+math.floor(w*a/math.max(1,a+b))-1,y-2,3,14,'#fff6df')
   U.rect(x-2,y+13,w+4,17,'#2b1b2e',.7) U.text('아군 '..a,x+3,y+13,w/2,{f='s',c='#a8f0dc'}) U.text('요괴 '..b,x,y+13,w-3,{f='s',a='r',c='#e6c4ff'})
 end
@@ -151,11 +153,12 @@ function H.rect()
 end
 function H.draw()
   local m=H.m U.hit(m[1],m[2],m[3],m[4],function(x,y) P.cell(require'game.board'.pick(x*U.u,y*U.u)) end)
-  local side=math.max(0,(m[3]-620)/2) floats(m[1]+side,m[2],m[3]-side*2,m[4]) top(H.t[1],H.t[2],H.t[3])
+  U.hold() local side=math.max(0,(m[3]-620)/2) floats(m[1]+side,m[2],m[3]-side*2,m[4]) top(H.t[1],H.t[2],H.t[3])
+  local f=U.flow(H.p[1],H.p[2],H.p[3])
+  if G.phase=='day' then dayPanel(f) elseif G.phase=='dusk' then duskPanel(f) elseif G.phase=='night' and G.N then nightPanel(f) end
+  U.flush()
   local b=G.banner if b then local t=(G.time-b.t)*(b.long and .7 or 1) if t>2.4 then G.banner=nil else -- 밤의 시작과 우두머리 등장
     local e=math.min(1,t*4)*math.min(1,(2.4-t)*4) local by=m[2]+m[4]*.42 U.rect(m[1],by-34*e,m[3],68*e,'#1a0f2c',.86) U.rect(m[1],by-34*e-3,m[3],3,'#ffc83d') U.rect(m[1],by+34*e,m[3],3,'#ffc83d')
     if e>.9 then local s=math.floor((1-math.min(1,t*2))*60) A.icon(b.k,m[1]+m[3]/2-140-s,by-30,60) U.text(b.a,m[1]+m[3]/2-64+s,by-29,260,{f='h',c='#fff6df'}) U.text(b.b,m[1]+m[3]/2-64+s,by+(b.long and 1 or 4),math.min(260,m[3]/2+54),{c='#ffc83d',f=b.long and 's' or 'm'}) end end end
-  local f=U.flow(H.p[1],H.p[2],H.p[3])
-  if G.phase=='day' then dayPanel(f) elseif G.phase=='dusk' then duskPanel(f) elseif G.phase=='night' and G.N then nightPanel(f) end
 end
 return H

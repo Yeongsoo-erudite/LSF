@@ -7,6 +7,11 @@ function love.load(arg)
   require'game.play' HUD=require'game.hud' LUCK=require'game.luck' SCREEN=require'game.screens'
   G.load() G.ov='title' U.resize() if not G.meta.story then STORY.intro(function() G.meta.story=true G.ov='title' G.save() end) end love.keyboard.setKeyRepeat(true)
 end
+-- 그래도 밀리는 기기에서는 병사 수와 날씨, 안개를 줄인다(G.lite)
+local slow,seen=0,0
+local function pace(d) if not G or G.lite or G.ov or not G.S or d>.4 then return end slow,seen=slow+d,seen+1 if seen>=75 then if slow/seen>.045 then G.lite=true end slow,seen=0,0 end end
+-- 브라우저에서는 전장을 초당 30장으로 고르게 그린다. 건너뛴 장면에는 앞 그림이 그대로 남는다
+if love.system.getOS()=='Web' then local run=love.run function love.run(...) local step,last=run(...),0 return function() local now=love.timer.getTime() if G and G.S and not G.ov and now-last<.029 then return end pace(now-last) last=now return step() end end end
 function love.resize() U.resize() end
 function love.update(dt)
   dt=math.min(dt,.1) G.tick(dt) G.update(dt) LUCK.update() WEB.update() MUSIC.update(dt) STORY.update(dt) U.glide(dt) G.dt=dt

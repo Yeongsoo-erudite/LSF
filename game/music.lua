@@ -16,7 +16,7 @@ local function start(name)
 end
 local function feed(t)
   local fresh=false
-  while t.s:getFreeBufferCount()>0 do
+  for _=1,t.s:getFreeBufferCount()>6 and 2 or 1 do if t.s:getFreeBufferCount()<1 then break end -- 한 장면에 한 토막씩(바닥나면 둘) 풀어 멈칫하지 않게 한다
     local c=t.d:decode() if not c then t.d=love.sound.newDecoder(t.fd,16384) c=t.d:decode() if not c then return end end
     t.s:queue(c) fresh=true
   end

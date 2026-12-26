@@ -64,13 +64,19 @@ function U.text(str,x,y,w,o)
     for i,l in ipairs(L) do
       local ox=o.a=='c' and (w-l.w)/2 or o.a=='r' and w-l.w or 0 local yy=math.floor(y+(i-1)*lh+(lh-FD[f][2])/2)
       for _,g in ipairs(l.seg) do
-        A.col(g.b and o.b or o.c or U.th.ink,o.al) local xx=math.floor(x+ox+g.x+.5)
-        lg.print(g.s,xx,yy,0,k,k) if g.b or o.bold then lg.print(g.s,xx+1,yy,0,k,k) end
+        local c,xx=g.b and o.b or o.c or U.th.ink,math.floor(x+ox+g.x+.5)
+        if U.late then local q=U.late[f] q[#q+1]={c,o.al,g.s,xx,yy,g.b or o.bold}
+        else A.col(c,o.al) lg.print(g.s,xx,yy,0,k,k) if g.b or o.bold then lg.print(g.s,xx+1,yy,0,k,k) end end
       end
     end
   end
   return #L*lh
 end
+
+-- 글자를 모았다가 글꼴별로 한꺼번에 찍는다. 네모와 글자가 번갈아 나오면 그리기 명령이 수백 번으로 늘기 때문이다
+function U.hold() U.late={s={},m={},h={},t={}} end
+function U.flush() local L=U.late U.late=nil if not L then return end local k=1/U.u
+  for f,q in pairs(L) do if #q>0 then lg.setFont(fonts[f]) for i=1,#q do local g=q[i] A.col(g[1],g[2]) lg.print(g[3],g[4],g[5],0,k,k) if g[6] then lg.print(g[3],g[4]+1,g[5],0,k,k) end end end end end
 
 ------------------------------------------------------------ 누르기와 끌기
 function U.begin() U.hits={} end
@@ -93,7 +99,7 @@ function U.wheel(n) if U.key then U.scroll[U.key]=(U.scroll[U.key] or 0)-n*48 en
 function U.glide(dt) if not U.down and U.key and math.abs(U.vel)>.3 then U.scroll[U.key]=(U.scroll[U.key] or 0)-U.vel*dt*60 U.vel=U.vel*.94^(dt*60) end end
 
 ------------------------------------------------------------ 상자와 단추
-function U.rect(x,y,w,h,c,al) if not U.dry then A.col(c,al) lg.rectangle('fill',x,y,w,h) end end
+function U.rect(x,y,w,h,c,al) if not U.dry then A.col(c,al) A.rect(x,y,w,h) end end
 function U.box(x,y,w,h,c,line,b) b=b or 3 U.rect(x-b,y,w+2*b,h,line or U.th.line) U.rect(x,y-b,w,h+2*b,line or U.th.line) U.rect(x,y,w,h,c or U.th.card) end
 -- o: go 빨강, on 눌림, off 못 누름, sub 작은 글, ic 그림, f 글꼴. draw(x,y,w,h)를 주면 안을 직접 그린다
 function U.button(x,y,w,h,label,fn,o)
@@ -104,8 +110,8 @@ function U.button(x,y,w,h,label,fn,o)
   if o.go then c,c2,ink='#f0564a','#b8343a','#ffffff' elseif o.on then c,c2,ink='#ffc83d','#d98a1f','#3b2540' end
   if o.off then lg.push() end
   if p then y=y+2 end
-  A.col(U.th.line,al) lg.rectangle('fill',x-3,y,w+6,h) lg.rectangle('fill',x,y-3,w,h+6)
-  A.col(c,1) if o.off then A.col(c,.6) end lg.rectangle('fill',x,y,w,h) A.col(c2,al) if p then lg.rectangle('fill',x,y,w,3) else lg.rectangle('fill',x,y+h-4,w,4) end
+  A.col(U.th.line,al) A.rect(x-3,y,w+6,h) A.rect(x,y-3,w,h+6)
+  A.col(c,1) if o.off then A.col(c,.6) end A.rect(x,y,w,h) A.col(c2,al) if p then A.rect(x,y,w,3) else A.rect(x,y+h-4,w,4) end
   if o.draw then o.draw(x,y,w,h-4,ink,al)
   else
     local f,tx,tw=o.f or 'm',x+6,w-12
