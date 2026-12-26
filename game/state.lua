@@ -58,7 +58,8 @@ function G.take(d)
   G.log,G.logs,G.N=d.log,d.logs or {},nil
 end
 function G.load()
-  local s=love.filesystem.read(FILE) if not s then return end
+  if not love.filesystem.getInfo(FILE) then return end
+  local s=love.filesystem.read(FILE)
   local ok,d=pcall(J.decode,s)
   if ok and type(d)=='table' and d.meta then G.take(d) else love.filesystem.write('save_broken.json',s) end
 end

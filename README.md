@@ -8,6 +8,7 @@ LÖVE 11.5로 만든 도트 그래픽 전략 인크리멘털 게임입니다.
 1592년 봄, 봉화가 오르지 않은 조선을 배경으로 합니다. 역사를 바탕으로 한 허구이며 등장인물은 모두 가상입니다.
 
 - 실행: [LÖVE 11.5](https://love2d.org)를 설치하고 이 폴더에서 `love .`
+- 아이폰: 사파리에서 https://yeongsoo-erudite.github.io/LSF/ 를 열고 공유 버튼에서 "홈 화면에 추가"
 - 파일 하나로 묶기(안드로이드 등): `zip -9 -r last-beacon.love main.lua conf.lua game assets README.md`
 
 | 파일 | 내용 |
@@ -22,5 +23,7 @@ LÖVE 11.5로 만든 도트 그래픽 전략 인크리멘털 게임입니다.
 | `game/screens.lua`, `game/tree.lua` | 표지, 주인공, 테크트리, 도감, 기억의 나무 |
 | `game/ui.lua`, `game/art.lua`, `game/sound.lua` | 화면 도구, 그림, 소리 |
 | `assets/sprites.png` | 도트 그림. 위치는 `game/atlas.lua` |
+
+브라우저판은 LÖVE 엔진을 브라우저에서 돌리는 [love.js](https://github.com/Davidobot/love.js)(MIT)를 씁니다. `index.html`은 엔진을 켜는 시작 파일이고 게임은 모두 `game.love` 안의 Lua입니다. Lua를 고친 뒤에는 `game.love`를 다시 묶어야 반영됩니다: `zip -9 -r game.love main.lua conf.lua game assets README.md`. `love.js`는 저장을 바로 남기도록 한 줄 고쳤습니다.
 
 글꼴은 Galmuri(SIL OFL 1.1)이며 `assets/Galmuri-LICENSE.txt`에 사용 조건이 있습니다.

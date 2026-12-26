@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>마지막 봉화</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="마지막 봉화"><meta name="theme-color" content="#2b2560">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+html,body{margin:0;height:100%;background:#2b2560;color:#fff6df;overflow:hidden;overscroll-behavior:none;font:16px/1.6 -apple-system,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{position:fixed;left:0;top:0;width:100vw!important;height:100vh!important;height:100dvh!important;touch-action:none;outline:0;display:block}
+#msg{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#2b2560;white-space:pre-line}
+#ask{position:fixed;inset:0;background:#14102eee;display:grid;align-content:start;gap:12px;padding:12vh 20px}#ask[hidden],#msg[hidden]{display:none}
+#ask textarea{font:16px/1.5 sans-serif;padding:12px;height:120px;border:3px solid #ffc83d;border-radius:0;background:#fff6df;color:#3b2540;-webkit-user-select:text;user-select:text}
+#ask button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:0;background:#f0564a;color:#fff}#ask #no{background:#453b86}
+</style>
+</head>
+<body>
+<!-- LÖVE 엔진을 띄우는 껍데기. 게임은 모두 game.love 안의 Lua다 -->
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="msg">마지막 봉화를 불러오는 중</div>
+<div id="ask" hidden><div id="t"></div><textarea id="v"></textarea><button id="ok"></button><button id="no">닫기</button></div>
+<script>
+const $=i=>document.getElementById(i),DIR='/home/web_user/love/last_beacon/';let FS,busy=false,again=false;
+const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+function sync(){if(!FS)return;if(busy){again=true;return}busy=true;FS.syncfs(false,()=>{busy=false;if(again){again=false;sync()}})}
+function answer(t){$('ask').hidden=true;$('v').blur();FS.writeFile(DIR+'in.txt',t);$('canvas').focus()}
+function ask(kind,text){const copy=kind==='copy';$('t').textContent={name:'새 이름을 여덟 글자까지 적으세요. 비워 두면 원래 이름으로 돌아갑니다.',copy:'아래 글자를 복사해 두세요.',load:'복사해 둔 저장 글자를 붙여 넣으세요. 지금 진행을 덮어씁니다.'}[kind];
+  $('v').value=text;$('v').readOnly=copy;$('v').maxLength=kind==='name'?8:1e7;$('ok').textContent=copy?'복사':kind==='name'?'정하기':'불러오기';$('no').onclick=()=>kind==='name'?answer(text):answer('');
+  $('ok').onclick=()=>{if(!copy)return answer($('v').value);$('v').select();navigator.clipboard?.writeText(text).then(()=>$('t').textContent='복사했습니다.',()=>$('t').textContent='자동 복사가 막혀 있습니다. 글자를 길게 눌러 직접 복사하세요.')};$('ask').hidden=false}
+function line(s){if(s==='@sync')sync();else if(s.startsWith('@ask ')){const m=s.match(/^@ask (\w+) ?([\s\S]*)$/);ask(m[1],m[2])}else console.log(s)}
+var Module={arguments:['./'],INITIAL_MEMORY:134217728,canvas:$('canvas'),print:line,printErr:s=>console.warn(s),totalDependencies:0,setStatus(){},
+  monitorRunDependencies(n){if(!n)say('')},
+  // 같은 주소의 옛 웹판 저장이 있고 새 저장이 없으면 옮겨 온다
+  preMain(){},onFS(fs){FS=fs;try{const old=localStorage.getItem('lastBeacon.v1');let has=true;try{FS.stat(DIR+'save.json')}catch(e){has=false}if(old&&!has){try{FS.mkdir(DIR.slice(0,-1))}catch(e){}FS.writeFile(DIR+'save.json',old)}}catch(e){}}};
+addEventListener('error',e=>say('게임을 켜지 못했습니다.\n새로고침해 보세요. 계속 안 되면 이 글을 알려 주세요.\n\n'+e.message));
+for(const e of['gesturestart','contextmenu'])document.addEventListener(e,x=>x.preventDefault());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});addEventListener('pagehide',sync);
+async function boot(){
+  const r=await fetch('game.love');if(!r.ok)throw Error('게임 파일을 받지 못했습니다');const n=+r.headers.get('content-length')||0,parts=[];let got=0;
+  if(r.body){const rd=r.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(n)say('마지막 봉화를 불러오는 중 '+Math.min(99,Math.round(100*got/n))+'%')}}else parts.push(new Uint8Array(await r.arrayBuffer()));
+  const love=new Uint8Array(await new Blob(parts).arrayBuffer());say('엔진을 켜는 중');Module.arguments=['./game.love'];Module.preRun=[()=>Module.FS_createDataFile('/','game.love',love,true,true,true)];
+  const s=document.createElement('script');s.src='love.js';s.onload=()=>Love(Module);s.onerror=()=>say('엔진을 받지 못했습니다. 새로고침해 보세요.');document.body.append(s)}
+boot().catch(e=>say('불러오지 못했습니다. 새로고침해 보세요.\n'+e.message));
+</script>
+</body>
+</html>

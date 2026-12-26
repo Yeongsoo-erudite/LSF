@@ -1,7 +1,7 @@
 -- 게임 규칙. 화면이나 소리는 전혀 모른다.
 -- S: 한 판의 상태(저장된다), N: 오늘 밤의 상태(저장되지 않는다)
 -- 칸 번호는 1~91, 방향 번호는 0~5(동쪽부터 시계 방향)
-local bit=require'bit'
+local bit=require'game.bits'
 local data=require'game.data'
 local C,TREE,CH,DIFF,HEROES,CARDS,EVO,REEL,NODES,SIDE=data.C,data.TREE,data.CH,data.DIFF,data.HEROES,data.CARDS,data.EVO,data.REEL,data.NODES,data.SIDE
 local BUILDS,UNITS,CARD_IDS,EVO_IDS=data.BUILDS,data.UNITS,data.CARD_IDS,data.EVO_IDS

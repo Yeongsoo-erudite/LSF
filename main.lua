@@ -3,13 +3,13 @@ local G,U,A,B,X
 local utf8=require'utf8'
 function love.load(arg)
   math.randomseed(os.time())
-  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board'
+  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board' WEB=require'game.web'
   require'game.play' HUD=require'game.hud' LUCK=require'game.luck' SCREEN=require'game.screens'
   G.load() G.ov='title' U.resize() love.keyboard.setKeyRepeat(true)
 end
 function love.resize() U.resize() end
 function love.update(dt)
-  dt=math.min(dt,.1) G.tick(dt) G.update(dt) LUCK.update() U.glide(dt) G.dt=dt
+  dt=math.min(dt,.1) G.tick(dt) G.update(dt) LUCK.update() WEB.update() U.glide(dt) G.dt=dt
   if not G.toast and #G.toasts>0 then G.toast=table.remove(G.toasts,1) G.toast.till=G.time+1.7 elseif G.toast and G.time>G.toast.till then G.toast=nil end
 end
 local function toast()
@@ -43,7 +43,7 @@ function love.keypressed(k)
   if G.edit then if k=='backspace' then local o=utf8.offset(G.edit.t,-1) if o then G.edit.t=G.edit.t:sub(1,o-1) end elseif k=='return' or k=='escape' then G.edit.done() end return end
   if k=='escape' then -- 안드로이드의 뒤로 가기
     if G.mod then if G.mod[1]=='board' and not LUCK.bd.busy and not LUCK.bd.aim or G.mod[1]=='pick' then P.unmod() end
-    elseif G.ov=='title' then if G.S then P.resume() else love.event.quit() end
+    elseif G.ov=='title' then if G.S then P.resume() elseif not WEB.on then love.event.quit() end
     elseif G.ov=='fallen' or G.ov=='result' then return
     elseif G.ov then P.close() elseif G.tool or G.sel or G.moving then P.desel() elseif G.phase=='dusk' then P.back() else P.menu() end
   elseif not G.ov and not G.mod then

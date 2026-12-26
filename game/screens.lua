@@ -4,6 +4,8 @@ local P,H,J=require'game.play',require'game.hud',require'game.json'
 local C,CH,TREE,HEROES,CARDS,EVO,NODES,ROOTS,DIFF,SKILLS=data.C,data.CH,data.TREE,data.HEROES,data.CARDS,data.EVO,data.NODES,data.ROOTS,data.DIFF,data.SKILLS
 local V={}
 local function go(k) return function() G.ov=k end end
+-- 글자 복사. 브라우저에서는 바깥 창에 띄워 직접 복사하게 한다
+local function clip(t) if WEB.on then WEB.ask('copy',t,function() end) else love.system.setClipboardText(t) end end
 local function soft(f,s) f:t(s,{f='s',c=U.th.soft}) end
 function V.title(f)
   local m,S=G.meta,G.S local w=math.min(f.w-6,math.floor((U.H-U.top-U.bot)*.5*200/112)) local x=math.floor(f.x+(f.w-w)/2)
@@ -30,7 +32,7 @@ function V.choose(f)
   local y=f.y+U.text(G.heroName(id),tx,f.y,tw,{f='t'}) y=y+U.text(h.role,tx,y,tw,{c=U.th.soft})+4 U.text(h.st,tx,y,tw,{f='s'}) f:gap(math.max(n+14,y-f.y+U.th2(h.st,'s',tw)+8))
   f:grid(4,4,76,function(i,x,yy,w,hh) local k=data.HERO_IDS[i] U.button(x+3,yy+3,w-6,hh-6,'',function() m.hero=k X.play'tick' G.save() end,{on=k==id,draw=function(a,b,ww,_,ink) A.face(k,0,'',a+(ww-44)/2,b+2,44) U.text(HEROES[k].n,a,b+45,ww,{a='c',f='s',c=ink}) end}) end)
   f:t('<b>특기</b> '..h.pass..'\n<b>비기</b> '..h.un..'. '..h.ud..'\n<b>싸움</b> '..(h.melee and '앞에서 적을 붙잡는 근접전' or h.splash and '주변까지 맞히는 원거리 포격' or '사거리 3칸의 원거리 공격')..'. 체력 '..h.hp..', 공격력 '..h.atk..'\n<b>어울림</b> '..h.fit..(ms>0 and '\n<b>숙련</b> '..(ms+1)..'단에서 시작' or ''),{b=U.th.fire})
-  f:btn('이름 바꾸기',function() G.edit={id=id,t=m.names[id] or ''} love.keyboard.setTextInput(true) G.mod={'name'} end,{f='s',h=34})
+  f:btn('이름 바꾸기',function() if WEB.on then WEB.ask('name',m.names[id] or '',function(t) m.names[id]=t:gsub('[%c<>]',''):match('^%s*(.-)%s*$') G.save() end) return end G.edit={id=id,t=m.names[id] or ''} love.keyboard.setTextInput(true) G.mod={'name'} end,{f='s',h=34})
   f:h2('어디를 지킬까')
   f:grid(6,3,104,function(k,x,yy,w,hh) local op=k<=m.clear+1 U.button(x+3,yy+3,w-6,hh-6,'',function() m.ch=k X.play'tick' G.save() end,{on=k==m.ch,off=not op,draw=function(a,b,ww,_,ink,al)
     A.icon(CH[k].boss,a+(ww-48)/2,b+3,48,not op) U.text(k..'장',a,b+52,ww,{a='c',c=ink,al=al,bold=true}) U.text(op and CH[k].n or '앞 장을 깨면',a,b+73,ww,{a='c',f='s',c=ink,al=al}) if k<=m.clear then U.rect(a+ww-34,b,34,17,'#38a596') U.text('깼음',a+ww-34,b,34,{f='s',a='c',c='#ffffff'}) end end}) end)
@@ -112,10 +114,11 @@ function V.result(f)
 end
 function V.saves(f)
   f:h1('저장 옮기기') f:t('진행은 이 기기에 저절로 저장됩니다. 다른 기기나 웹판에서 옮겨 오려면, 그쪽 "저장 옮기기"에서 복사한 글자를 이 기기로 보내 복사한 다음 아래의 불러오기를 누르세요.')
-  f:btn('내 저장 글자 복사',function() love.system.setClipboardText(G.exportCode()) G.note2='복사했습니다. 다른 기기에 붙여 넣어 불러오세요.' end)
-  f:btn('복사해 둔 글자 불러오기',function() G.note2=G.importCode(love.system.getClipboardText() or '') and '불러왔습니다. 표지에서 이어 하세요.' or '읽을 수 없는 글자입니다. 처음부터 끝까지 복사했는지 확인하세요. 지금 저장은 그대로 있습니다.' end)
+  f:btn('내 저장 글자 복사',function() clip(G.exportCode()) G.note2=not WEB.on and '복사했습니다. 다른 기기에 붙여 넣어 불러오세요.' or nil end)
+  f:btn('복사해 둔 글자 불러오기',function() local function done(t) G.note2=G.importCode(t) and '불러왔습니다. 표지에서 이어 하세요.' or '읽을 수 없는 글자입니다. 처음부터 끝까지 복사했는지 확인하세요. 지금 저장은 그대로 있습니다.' end
+    if WEB.on then WEB.ask('load','',function(t) if t~='' then done(t) end end) else done(love.system.getClipboardText() or '') end end)
   soft(f,'불러오면 지금 이 기기의 진행을 덮어씁니다.')
-  f:btn('플레이 기록 복사',function() local t={} for _,l in ipairs(G.logs) do t[#t+1]=l end t[#t+1]=G.log love.system.setClipboardText(J.encode(t)) G.note2='플레이 기록을 복사했습니다.' end) soft(f,'기록에는 판마다 걸린 시간과 누른 단추, 밤의 결과만 담기며 이 기기에만 남습니다.')
+  f:btn('플레이 기록 복사',function() local t={} for _,l in ipairs(G.logs) do t[#t+1]=l end t[#t+1]=G.log clip(J.encode(t)) G.note2=not WEB.on and '플레이 기록을 복사했습니다.' or nil end) soft(f,'기록에는 판마다 걸린 시간과 누른 단추, 밤의 결과만 담기며 이 기기에만 남습니다.')
   if G.note2 then f:t('<b>'..G.note2..'</b>',{b=U.th.fire}) end f:btn('돌아가기',go'title',{go=true})
 end
 V.tree=require'game.tree'.draw
