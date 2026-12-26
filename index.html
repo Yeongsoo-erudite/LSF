@@ -20,7 +20,14 @@ html,body{margin:0;height:100%;background:#2b2560;color:#fff6df;overflow:hidden;
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="msg">마지막 봉화를 불러오는 중</div>
 <div id="ask" hidden><div id="t"></div><textarea id="v"></textarea><button id="ok"></button><button id="no">닫기</button></div>
+<audio id="un" playsinline preload="auto"></audio>
 <script>
+// 아이폰은 손가락을 뗀 뒤에야 소리를 허락하고, 무음 모드에서는 웹 소리를 막는다. 둘 다 여기서 푼다
+const ACS=[];for(const n of['AudioContext','webkitAudioContext'])if(window[n]){const O=window[n];window[n]=class extends O{constructor(...a){super(...a);ACS.push(this)}}}
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+const wake=()=>{for(const c of ACS)if(c.state!=='running'&&c.state!=='closed')c.resume().catch(()=>{});const a=document.getElementById('un');if(!navigator.audioSession&&a.paused){if(!a.src){const n=4000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true}a.play().catch(()=>{})}};
+for(const e of['touchend','pointerup','click','keydown'])window.addEventListener(e,wake,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{for(const c of ACS)document.hidden?c.suspend():c.resume().catch(()=>{});if(document.hidden)document.getElementById('un').pause()});
 const $=i=>document.getElementById(i),DIR='/home/web_user/love/last_beacon/';let FS,busy=false,again=false;
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 function sync(){if(!FS)return;if(busy){again=true;return}busy=true;FS.syncfs(false,()=>{busy=false;if(again){again=false;sync()}})}
@@ -38,7 +45,7 @@ for(const e of['gesturestart','contextmenu'])document.addEventListener(e,x=>x.pr
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});addEventListener('pagehide',sync);
 async function boot(){
   const g=document.createElement('canvas');if(!(g.getContext('webgl2')||g.getContext('webgl')))return say('이 브라우저에서는 그림을 그릴 수 없습니다(WebGL 꺼짐).\n다른 브라우저로 열어 보세요.');
-  const r=await fetch('game.love');if(!r.ok)throw Error('게임 파일을 받지 못했습니다');const n=+r.headers.get('content-length')||0,parts=[];let got=0;
+  const r=await fetch('game.love',{cache:'no-cache'});if(!r.ok)throw Error('게임 파일을 받지 못했습니다');const n=+r.headers.get('content-length')||0,parts=[];let got=0;
   if(r.body){const rd=r.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(n)say('마지막 봉화를 불러오는 중 '+Math.min(99,Math.round(100*got/n))+'%')}}else parts.push(new Uint8Array(await r.arrayBuffer()));
   const love=new Uint8Array(await new Blob(parts).arrayBuffer());say('엔진을 켜는 중');Module.arguments=['./game.love'];Module.preRun=[()=>Module.FS_createDataFile('/','game.love',love,true,true,true)];
   const s=document.createElement('script');s.src='love.js';s.onload=()=>Love(Module);s.onerror=()=>say('엔진을 받지 못했습니다. 새로고침해 보세요.');document.body.append(s)}

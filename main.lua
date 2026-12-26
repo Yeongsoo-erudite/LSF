@@ -3,13 +3,13 @@ local G,U,A,B,X
 local utf8=require'utf8'
 function love.load(arg)
   math.randomseed(os.time())
-  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board' WEB=require'game.web'
+  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board' WEB=require'game.web' MUSIC=require'game.music'
   require'game.play' HUD=require'game.hud' LUCK=require'game.luck' SCREEN=require'game.screens'
   G.load() G.ov='title' U.resize() love.keyboard.setKeyRepeat(true)
 end
 function love.resize() U.resize() end
 function love.update(dt)
-  dt=math.min(dt,.1) G.tick(dt) G.update(dt) LUCK.update() WEB.update() U.glide(dt) G.dt=dt
+  dt=math.min(dt,.1) G.tick(dt) G.update(dt) LUCK.update() WEB.update() MUSIC.update(dt) U.glide(dt) G.dt=dt
   if not G.toast and #G.toasts>0 then G.toast=table.remove(G.toasts,1) G.toast.till=G.time+1.7 elseif G.toast and G.time>G.toast.till then G.toast=nil end
 end
 local function toast()
@@ -52,5 +52,5 @@ function love.keypressed(k)
   end
 end
 -- 다른 앱으로 넘어가면 멈추고 저장한다
-function love.focus(on) if not on and G and G.meta then if G.N then G.paused=true end G.save() end end
+function love.focus(on) MUSIC.hush=not on and not WEB.on if not on and G and G.meta then if G.N then G.paused=true end G.save() end end
 function love.quit() if G and G.meta then G.save() end end

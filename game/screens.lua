@@ -13,7 +13,8 @@ function V.title(f)
   f:h1('마지막 봉화') f:t('1592년 봄, 부산에 난리가 났는데 봉화가 오르지 않았다. 요괴 어둑시니가 불빛을 삼킨 것이다. 살아남은 당신은 꺼지지 않는 불씨를 품었다. 쓰러질 때마다 난리 첫날로 되돌아온다. 여덟 밤을 버텨 봉화를 되살려라.')
   if S then f:btn(G.ORD[S.day]..' 날부터 이어하기',P.resume,{go=true}) f:btn('처음부터 다시 시작',go'restart') else f:btn('주인공 고르기',go'choose',{go=true}) end
   f:row{{'기억의 나무',go'tree',{sub='혼불 '..m.souls}},{'테크트리',go'tech'},{'도감',go'dex',{sub=G.dexCount()..'/'..G.DEXN}}}
-  f:row{{'놀이 방법',go'help'},{'저장 옮기기',function() G.note2=nil G.ov='saves' end},{m.mute and '소리 켜기' or '소리 끄기',function() m.mute=not m.mute G.save() end}}
+  f:row{{'놀이 방법',go'help'},{'저장 옮기기',function() G.note2=nil G.ov='saves' end}}
+  f:row{{'배경음악 '..(m.nobgm and '꺼짐' or '켜짐'),function() m.nobgm=not m.nobgm G.save() end},{'효과음 '..(m.mute and '꺼짐' or '켜짐'),function() m.mute=not m.mute X.play'coin' G.save() end}}
   soft(f,'역사를 바탕으로 한 허구입니다. 등장인물은 모두 가상입니다.'..(m.runs>0 and ' 지금까지 '..m.runs..'판, 최고 '..m.best..'밤, 승리 '..m.wins..'번.' or ''))
 end
 local HELP={{'성장','<b>주인공</b>: 밤을 넘기거나 수련하면 단이 오르고 기술점을 얻습니다. 4·7·10단에서 크게 강해지고, 4단과 7단에서 직업을 고릅니다. 같은 주인공으로 오래 버틸수록 다음 판을 더 높은 단에서 시작합니다.','<b>병사</b>: 싸울수록 단이 오르고, 3단과 5단에서 두 갈래 중 하나로 승급합니다.','<b>시설과 본진</b>: 5단까지 증축합니다. 3단에서 갈래를 고르고, 5단에서 그 갈래를 완성합니다. 초록 화살표가 뜨면 올릴 수 있습니다.'},

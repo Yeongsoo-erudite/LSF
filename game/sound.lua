@@ -8,7 +8,7 @@ function X.load()
   if not love.audio then return end
   for k,d in pairs(DEF) do
     local n=math.floor(22050*d[3]) local sd,ph=love.sound.newSoundData(n,22050,16,1),0
-    for i=0,n-1 do local t=i/n ph=ph+d[1]*(d[2]/d[1])^t/22050 sd:setSample(i,WAVE[d[5]](ph)*d[4]*.9*(.0016/d[4])^t*math.min(1,i/60)*math.min(1,(n-i)/60)) end
+    for i=0,n-1 do local t=i/n ph=ph+d[1]*(d[2]/d[1])^t/22050 sd:setSample(i,WAVE[d[5]](ph)*math.min(.42,d[4]*1.7)*(.0016/d[4])^t*math.min(1,i/60)*math.min(1,(n-i)/60)) end
     X.src[k]=love.audio.newSource(sd)
   end
 end
