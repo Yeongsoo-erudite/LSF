@@ -1,0 +1,36 @@
+-- 도트 그림 불러오기와 찍기. 그림은 assets/*.png, 위치는 atlas.lua와 faces.lua
+local AT,FA=require'game.atlas',require'game.faces'
+local lg=love.graphics
+local A={INK={.231,.145,.251}}
+function A.hex(s,a) return {tonumber(s:sub(2,3),16)/255,tonumber(s:sub(4,5),16)/255,tonumber(s:sub(6,7),16)/255,a or 1} end
+local HC={} -- 색 글자('#rrggbb')를 바로 쓰기
+function A.col(s,a) local c=s if type(s)=='string' then c=HC[s] or A.hex(s) HC[s]=c end lg.setColor(c[1],c[2],c[3],a or c[4] or 1) end
+function A.load()
+  lg.setDefaultFilter('nearest','nearest')
+  A.img,A.faces,A.title=lg.newImage('assets/sprites.png'),lg.newImage('assets/faces.png'),lg.newImage('assets/title.png')
+  A.q,A.fq={}, {}
+  local w,h=A.img:getDimensions() for k,a in pairs(AT) do A.q[k]=lg.newQuad(a[1],a[2],a[3],a[4],w,h) end
+  w,h=A.faces:getDimensions() for k,a in pairs(FA) do A.fq[k]={lg.newQuad(a[1]*64,a[2]*64,64,64,w,h),lg.newQuad(a[1]*64+8,a[2]*64+3,48,48,w,h)} end
+  local d=love.image.newImageData(64,64)
+  d:mapPixel(function(x,y) local r=math.sqrt((x-31.5)^2+(y-31.5)^2)/32 return 1,1,1,math.max(0,1-r) end)
+  A.glow=lg.newImage(d)
+end
+function A.size(k) local a=AT[k] return a[3],a[4] end
+-- 기준점(발밑)에 맞춰 찍기
+function A.put(k,x,y,s) local a=AT[k] s=s or 1 lg.draw(A.img,A.q[k],math.floor(x-a[5]*s+.5),math.floor(y-a[6]*s+.5),0,s,s) end
+-- 그 자리에 왼쪽 위부터 찍기
+function A.at(k,x,y) lg.draw(A.img,A.q[k],math.floor(x+.5),math.floor(y+.5)) end
+-- 정사각 칸 안에 꽉 차게. dark면 그림자만 보인다
+function A.icon(k,x,y,n,dark,al)
+  local a=AT[k] if not a then return end local s=n/math.max(a[3],a[4])
+  if dark then lg.setColor(0,0,0,.45*(al or 1)) else lg.setColor(1,1,1,al or 1) end
+  lg.draw(A.img,A.q[k],x+(n-a[3]*s)/2,y+n-a[4]*s,0,s,s)
+end
+function A.faceId(id,T,br) br=(br or ''):sub(1,math.min(2,T or 0)) return id..(T or 0)..(br~='' and '@'..br or '') end
+function A.face(id,T,br,x,y,n) lg.setColor(1,1,1) lg.draw(A.faces,A.fq[A.faceId(id,T,br)][2],x,y,0,n/48,n/48) end
+function A.bust(id,T,br,x,y,n) lg.setColor(1,1,1) lg.draw(A.faces,A.fq[A.faceId(id,T,br)][1],x,y,0,n/64,n/64) end
+-- 한 가지 색 정육각형과 테두리
+function A.cell(x,y,c,al) A.col(c,al) A.put('hex',x,y) end
+function A.edge(x,y,c,al) A.col(c,al) A.put('hexedge',x,y) end
+function A.light(x,y,r,c,al) A.col(c,al) lg.draw(A.glow,x-r,y-r,0,r/32,r/32) end
+return A

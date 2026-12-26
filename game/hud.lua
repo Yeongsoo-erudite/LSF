@@ -1,0 +1,140 @@
+-- 전장 화면의 위아래: 자원, 떠 있는 단추, 명령판
+local G,E,U,A,data=require'game.state',require'game.engine',require'game.ui',require'game.art',require'game.data'
+local P=require'game.play'
+local C,CH,HEROES,SIDE=data.C,data.CH,data.HEROES,data.SIDE
+local H={}
+local TN={plain='빈 땅',forest='숲',mount='산',field='들',sea='바다',ruin='옛터'}
+local TD={forest='벌목장 +50%, 부대 피해 -20%.',field='둔전 +50%.',mount='봉수대 연결과 원거리 부대 사거리 +1.',sea='건설 불가. 적이 느려진다.',ruin='불을 밝히면 탐색할 수 있다.',plain=''}
+local RES={{'wood','목재'},{'food','군량'},{'sp','신력'},{'coin','엽전'}}
+H.RES=RES
+function H.dirs(p) local t={} for i,s in ipairs(p.sides) do t[i]=SIDE[s+1]:gsub('쪽','') end return table.concat(t,'·') end
+function H.income() local h=E.harvest(G.S) h.food=h.food-E.upkeep(G.S) h.coin=0 return h end
+
+local function icButton(x,y,n,fn,draw) U.button(x,y,n,n,'',fn,{draw=draw}) end
+local function top(x,y,w)
+  local S,lg=G.S,love.graphics
+  U.text(G.ORD[S.day],x,y+3,70,{bold=true}) U.text(G.phase=='night' and '밤' or '날',x,y+23,60,{f='s',c=U.th.soft})
+  local h,rx=H.income(),x+(w<360 and 48 or 56)
+  for i,r in ipairs(RES) do
+    local cx,cy=rx+((i-1)%2)*(w<360 and 78 or 84),y+2+math.floor((i-1)/2)*22 A.icon(r[1],cx,cy+2,18)
+    local s=tostring(S[r[1]]) U.text(s,cx+22,cy,60) local d=h[r[1]]
+    if d~=0 then U.text((d>0 and '+' or '')..d,cx+24+U.width(s),cy+4,40,{f='s',c=U.th.soft}) end
+  end
+  local bx=x+w-38
+  icButton(bx,y+4,38,P.menu,function(a,b,_,_,c) for i=0,2 do U.rect(a+9,b+9+i*8,20,3,c) end end)
+  icButton(bx-46,y+4,38,function() if G.N then G.paused=true end G.ov='restart' end,function(a,b,_,_,c) lg.setLineWidth(3) A.col(c) lg.arc('line','open',a+19,b+18,9,-2.2,3.2) lg.setLineWidth(1) U.rect(a+9,b+5,3,10,c) U.rect(a+9,b+12,10,3,c) end)
+  icButton(bx-92,y+4,38,function() if G.N then G.paused=true end G.ov='hero' end,function(a,b) A.face(S.hero.id,E.heroT(S),S.hero.br,a,b,38) end)
+  U.rect(bx-68,y+30,16,15,U.th.ink) U.text(tostring(S.hero.lv),bx-68,y+29,17,{f='s',c=U.th.bg,a='c'})
+  if S.hero.pt>0 or E.heroPend(S) then U.rect(bx-97,y-1,13,13,U.th.line) U.rect(bx-94,y+2,7,7,'#f0564a') end
+end
+-- 지도 위에 떠 있는 단추
+local function float(x,y,w,h,ic,lines,fn,o) o=o or {}
+  o.draw=function(a,b,ww,hh,ink,al) local iy=b+4 if ic=='auto' then for q=0,1 do for i=0,9 do U.rect(a+ww/2-15+q*15+i,iy+4+i,3,20-i*2,ink,al) end end else A.icon(ic,a+(ww-28)/2,iy,28,false,al) end
+    local yy=iy+30 for _,l in ipairs(lines) do yy=yy+U.text(l,a,yy,ww,{f='s',a='c',c=ink,al=al})-3 end end
+  U.button(x,y,w,h,'',fn,o)
+end
+local function floats(x,y,w,h)
+  local S=G.S
+  if G.phase=='night' then
+    U.box(x+9,y+7,w-18,10,U.th.card2,nil,2) U.rect(x+9,y+7,(w-18)*math.min(1,S.gx/E.lvNeed(S)),10,'#4fd0c0') U.text('혼 '..S.gx..'/'..E.lvNeed(S),x+12,y+20,100,{f='s'}) return
+  end
+  if G.phase~='day' then return end
+  local c0=E.spinCost(S)
+  if not G.lock'luck' then float(x+8,y+8,78,56,'wild',{'놀이판 '..(S.fest>0 and '잔치!' or S.spins>=E.perDay(S) and '내일' or c0>0 and c0..'냥' or '무료')},function() P.desel() if S.sl then E.finishSpin(S) end G.mod={'board'} end,{on=c0==0 or S.fest>0}) end
+  float(x+w-86,y+8,78,56,'auto',{'알아서 배치'},P.auto,{off=S.cmd<1})
+  local p,nx=S.plans[S.day],S.nodes.s3 and S.plans[S.day+1]
+  local l={C.enemy[p.main].n..' '..#E.waves(S),'<b>'..H.dirs(p)..'</b>'} if nx then l[3]='내일 '..C.enemy[nx.main].n l[4]=H.dirs(nx) end
+  local fh=42+#l*15 float(x+8,y+h-fh-8,84,fh,S.day==C.days and CH[S.ch].boss or p.main,l,P.foe)
+  if not G.lock'hire' then float(x+w-86,y+h-80,78,72,'coin',{S.hired and '품꾼 옴' or '품꾼 '..E.hireCost(S)..'냥','명령 +1'},P.hire,{off=S.hired or S.coin<E.hireCost(S)}) end
+end
+
+local function nextInfo(i)
+  local S=G.S local k,br=G.kOf(i) local lv=E.at(S,i).lv or 1 local nm='<b>'..G.nameOf(k,br)..'</b> '..lv..'단. '
+  if lv>=C.maxLv then return nm..'최고 단계. '..G.statLine(i)..'. '..G.textOf(k,br) end
+  local bs=E.branches(S,i) if #bs>1 then return nm..'다음 증축에서 <b>'..G.nameOf(k,bs[1])..'</b>, <b>'..G.nameOf(k,bs[2])..'</b> 중 하나를 고릅니다.' end
+  local d={} for _,x in ipairs(G.peek(i)) do d[#d+1]=x[1]..' '..x[2]..'→<b>'..x[3]..'</b>' end
+  return nm..(#bs>0 and '증축하면 <b>'..G.nameOf(k,bs[1])..'</b>! '..G.textOf(k,bs[1])..'. ' or '증축: ')..table.concat(d,', ')..'.'
+end
+local function upBtn(i) local S=G.S local o=E.at(S,i) if (o.lv or 1)>=C.maxLv then return end local n,ok=#E.branches(S,i),E.canUp(S,i)
+  return {n>1 and '갈래 고르기' or n>0 and '승급 증축' or '증축',P.upgrade,{sub='목재 '..E.upCost(S,o),go=ok,off=not ok}} end
+-- 고른 칸의 설명과 할 수 있는 일
+local function selected()
+  local S,i=G.S,G.sel local o,a=S.occ[i],{} local function add(b) if b then a[#a+1]=b end end
+  local mv={'이동',P.move,{sub=S.moves>0 and S.moves..'번 남음' or '명령 1',off=S.moves<1 and S.cmd<1}}
+  if i==E.HQ then add(upBtn(i)) return nextInfo(i),a end
+  if not o then
+    local lit=E.net(S).lit[i] if S.terr[i]=='ruin' then add{'탐색',P.explore,{sub='명령 1',go=lit and S.cmd>0,off=not lit or S.cmd<1}} end
+    return '<b>'..TN[S.terr[i]]..'</b> '..(lit and '' or '어둠에 덮임. ')..TD[S.terr[i]],a end
+  if o.k=='hero' then
+    local pd=E.heroPend(S) if pd then add{'직업 고르기',P.job,{go=true}} end
+    add{'성장',function() G.ov='hero' end,{sub=S.hero.pt>0 and S.hero.pt..'점' or nil}} if S.hero.free then mv[3]={sub='무료'} end add(mv)
+    return '<b>'..G.heroName(S.hero.id)..'</b> '..G.nameOf(S.hero.id,S.hero.br)..' '..S.hero.lv..'단. '..G.statLine(i)..'. '..(pd and '<b>새 직업을 고를 수 있습니다!</b>' or G.textOf(S.hero.id,S.hero.br)),a end
+  if E.isU(o.k) then
+    local l,p=E.ulv(o),o.pr or 0 local x='<b>'..G.nameOf(o.k,o.br)..'</b> '..l..'단. '..G.statLine(i)..'. '
+    if p>1 then x=x..G.textOf(o.k,o.br)..'. 더 오를 곳이 없다.' else
+      local n={} for _,b in ipairs(E.branches(S,i)) do n[#n+1]='<b>'..G.nameOf(o.k,b)..'</b>' end
+      x=x..(l>=C.promoteLv[p+1] and '지금' or C.promoteLv[p+1]..'단부터')..' 승급: '..table.concat(n,' 또는 ')..'.'
+      local ok=E.canPro(S,i) add{'승급',P.promote,{sub='신력 '..C.promoteCost[p+1],go=ok,off=not ok}} end
+    if S.nodes.s2 then add{'부적',P.charm,{sub='신력 '..C.charm,off=o.ch or S.sp<C.charm}} end
+    add(mv) add{'합치기',P.absorb,{off=E.count(S,o.k)<2}} add{'해산',P.raze} return x,a end
+  add(upBtn(i)) add(mv) add{'철거',P.raze} return nextInfo(i),a
+end
+local function info(str,x,y,w) local f=U.th2(str,'m',w)<=66 and 'm' or 's' U.text(str,x,y,w,{f=f,b=U.th.fire}) end
+local TOOLS={} for _,k in ipairs(data.BUILDS) do TOOLS[#TOOLS+1]=k end for _,k in ipairs(data.UNITS) do TOOLS[#TOOLS+1]=k end TOOLS[10]='train'
+local function tools(f)
+  local S=G.S
+  f:grid(10,5,62,function(i,x,y,w,h)
+    local k=TOOLS[i] local lock,u=G.lock(k),k~='train' and E.isU(k) local nm,sub,off,fn,ic
+    if k=='train' then nm,sub,off,fn='수련','경험 '..C.train,S.cmd<1 or S.hero.lv>9,P.train
+    else nm=(u and C.unit or C.build)[k].n sub=(u and '군량 ' or '목재 ')..E.cost(S,k) off=not E.afford(S,k) fn=function() P.tool(k) end end
+    if lock then nm,sub,off=G.OPEN[k]..'일째','열림',true end
+    U.button(x+2,y+2,w-4,h-4,'',fn,{on=G.tool==k,off=off,draw=function(a,b,ww,_,ink,al)
+      if k=='train' then A.icon(G.icon(S.hero.id,''),a+(ww-26)/2,b+1,26,lock,al) else A.icon(k,a+(ww-26)/2,b+1,26,lock,al) end
+      U.text(nm,a,b+26,ww,{f='s',a='c',c=ink,al=al}) U.text(sub,a,b+39,ww,{f='s',a='c',c=G.tool==k and ink or U.th.soft,al=al}) end})
+  end)
+end
+local function dayPanel(f)
+  local S,x,a=G.S,G.msg,nil
+  if G.moving and G.merging then local o=S.occ[G.moving] x=G.note or '이 <b>'..G.nameOf(o.k,o.br)..'</b>('..E.ulv(o)..'단)을 누구에게 합칠까요? 표시된 병사를 누르세요. 누른 병사가 남아 강해집니다.' a={{'그만',P.cancel}}
+  elseif G.moving then x='옮길 칸을 고르세요.' a={{'그만',P.cancel}}
+  elseif G.tool then x='<b>'..G.nameOf(G.tool)..'</b> '..G.DESC[G.tool]
+  elseif G.sel then x,a=selected() a[#a+1]={'닫기',P.desel} end
+  if not G.moving then G.note=nil end
+  info(x,f.x,f.y,f.w) f:gap(72) local y0=f.y
+  if a then f:grid(#a,3,62,function(i,bx,by,w,h) local b=a[i] U.button(bx+3,by+2,w-6,h-4,b[1],b[2],b[3]) end) f.y=y0+138 else tools(f) end
+  if S.nodes.e2 or S.nodes.e3 then local t={}
+    if S.nodes.e2 then t[1]={S.traded and '교환함' or '목재→군량',function() P.trade'wood' end,{f='s',off=S.traded or S.wood<15}} t[2]={'군량→목재',function() P.trade'food' end,{f='s',off=S.traded or S.food<15}} end
+    if S.nodes.e3 then t[#t+1]={'밤샘 부역',P.toil,{f='s',off=S.toiled}} end f:row(t,32) end
+  local t={{'되돌리기',P.undo,{off=#G.undo<1,wt=1,f='s'}}} if S.day>1 then t[2]={'어제로 ('..S.rew..')',P.rewind,{off=S.rew<1 or not G.hist[S.day-1],wt=1,f='s'}} end
+  t[#t+1]={'해 질 녘 (명령 '..S.cmd..')',P.dusk,{go=true,wt=1.9}} f:row(t,46)
+end
+local function duskPanel(f)
+  local S=G.S local p=S.plans[S.day]
+  info('오늘 밤 올릴 불을 고르세요. '..C.enemy[p.main].n..' 중심으로 '..#E.waves(S)..'마리가 옵니다.'..(S.hungry and ' <b>군량이 떨어져 부대 공격력이 절반입니다.</b>' or ''),f.x,f.y,f.w) f:gap(48)
+  for k=1,3 do local s=C.signal[k] local ok=S.wood>=s.w
+    U.button(f.x+3,f.y+3,f.w-6,60,'',function() P.sig(k) end,{off=not ok,draw=function(x,y,w,h,ink,al)
+      U.text(s.n,x+8,y+7,86,{c=U.th.fire,bold=true,al=al}) U.text('목재 '..s.w..(k==E.advise(S) and ', 추천' or ''),x+8,y+31,80,{f='s',c=ink,al=al}) U.text(s.d,x+98,y+(h-U.th2(s.d,'s',w-106))/2,w-106,{f='s',c=ink,al=al}) end}) f:gap(68) end
+  f:row({{'낮으로',P.back}},40)
+end
+local function nightPanel(f)
+  local S,N=G.S,G.N
+  info('새벽까지 <b>'..math.max(0,math.ceil(C.nightSec-N.t))..'초</b>. 남은 요괴 '..#N.en+#N.sp..'. 본진 체력 '..math.max(0,math.ceil(S.hq))..'. 엽전 +'..N.coin..'. '..(N.t>=N.tr and '<b>지도를 눌러 불덩이를 던지세요</b>' or '불덩이 준비 중'),f.x,f.y,f.w) f:gap(72)
+  local t={{G.paused and '계속' or '멈춤',P.pause,{on=G.paused}}} for k=1,3 do t[#t+1]={k..'배',function() P.speed(k) end,{on=G.speed==k}} end f:row(t,48)
+  f:row({{HEROES[S.hero.id].un,P.ult,{go=true,sub='신력 '..E.ultCost(S)..', '..N.ult..'회 남음',off=S.sp<E.ultCost(S) or N.ult<1 or not E.heroAt(S)}}},60)
+end
+-- 지도 자리를 먼저 정하고(rect), 지도를 그린 다음 그 위에 단추를 올린다
+function H.rect()
+  local S,x,w=G.S,U.left+8,U.W-U.left-U.right-16
+  local more=S.nodes.e2 or S.nodes.e3
+  local ph=72+138+(more and 42 or 0)+62 H.ph=ph
+  if U.land then local pw=math.min(400,w*.46) H.p={U.left+8+w-pw,U.top+54,pw} H.t={x,U.top+2,w} H.m={0,U.top+50,U.left+8+w-pw-8,U.H-U.top-50-U.bot}
+  else local pw=math.min(w,620) H.p={x+(w-pw)/2,U.H-U.bot-ph,pw} H.t={x+(w-pw)/2,U.top+2,pw} H.m={0,U.top+52,U.W,U.H-U.bot-ph-6-U.top-52} end
+  return H.m
+end
+function H.draw()
+  local m=H.m U.hit(m[1],m[2],m[3],m[4],function(x,y) P.cell(require'game.board'.pick(x*U.u,y*U.u)) end)
+  local side=math.max(0,(m[3]-620)/2) floats(m[1]+side,m[2],m[3]-side*2,m[4]) top(H.t[1],H.t[2],H.t[3])
+  local f=U.flow(H.p[1],H.p[2],H.p[3])
+  if G.phase=='day' then dayPanel(f) elseif G.phase=='dusk' then duskPanel(f) elseif G.phase=='night' and G.N then nightPanel(f) end
+end
+return H

@@ -449,7 +449,6 @@ const E=(()=>{
 </script>
 
 <script>
-{
 const C=CONFIG,$=i=>document.getElementById(i),cv=$('map'),cx=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const KEY='lastBeacon.v1',S3=Math.sqrt(3);
 let meta={souls:0,nodes:{},fork:'b3a',runs:0,best:0,wins:0,hx:{},names:{},hero:'hangyeol',dex:{},root:{}},S=null,N=null,phase='title',tool=null,sel=-1,movingFrom=-1,merging=false,undo=[],msg='',speed=1,paused=false,acc=0,last=0,fx=[],dark=0,ox=0,oy=0,W=0,H=0,base=null;
@@ -878,7 +877,6 @@ const wrapRO=new ResizeObserver(resize);wrapRO.observe($('wrap'));
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({meta,S:N?duskS:S,hist,LG}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
 requestAnimationFrame(t=>{last=t;loop(t)});
-}
 </script>
 </body>
 </html>
