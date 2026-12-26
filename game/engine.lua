@@ -112,13 +112,13 @@ local function attack(S,o)
   local v
   if o.k=='hero' then v=UO(S,o).atk*(1+C.lvAtk*(S.hero.lv-1))*C.heroTier.atk[heroT(S)+1]*(1+.25*S.hero.sk.a)
   elseif o.k=='cannon' then v=C.build.cannon.atk*C.tierMul[lv]
-  else v=UO(S,o).atk*(1+C.lvAtk*(ulv(o)-1))*C.unitTier.atk[(o.pr or 0)+1] end
+  else v=UO(S,o).atk*(1+C.lvAtk*(ulv(o)-1))*C.unitTier.atk[(o.pr or 0)+1]*(1+C.grow.atk*(o.sz or 0)) end
   return rA(S)*m.atk*v
 end
 local function hpOf(S,o)
   local v
   if o.k=='hero' then v=UO(S,o).hp*(1+C.lvAtk*(S.hero.lv-1))*C.heroTier.hp[heroT(S)+1]*(1+.3*S.hero.sk.b)
-  elseif isU(o.k) then v=C.unit[o.k].hp*(1+C.lvAtk*(ulv(o)-1))*C.unitTier.hp[(o.pr or 0)+1]
+  elseif isU(o.k) then v=C.unit[o.k].hp*(1+C.lvAtk*(ulv(o)-1))*C.unitTier.hp[(o.pr or 0)+1]*(1+C.grow.hp*(o.sz or 0))
   else v=C.build[o.k].hp*(o.k=='beacon' and S.nodes.b1 and 1.4 or 1)*C.tierMul[o.lv or 1] end
   return rH(S)*M(S,o).hp*v
 end
@@ -245,7 +245,7 @@ local function harvest(S,mul)
     if b and b.out and N.lit[i] then h[b.out[1]]=h[b.out[1]]+yieldAt(S,c.k,i,N) end end
   for r,v in pairs(h) do h[r]=round(v*m) end return h
 end
-local function upkeep(S) local a=0 for i=1,#cells do local o=S.occ[i] if o and C.unit[o.k] and not o.free then a=a+C.unit[o.k].up end end return a end
+local function upkeep(S) local a=0 for i=1,#cells do local o=S.occ[i] if o and C.unit[o.k] and not o.free then a=a+C.unit[o.k].up+(o.sz or 0) end end return a end
 local function raze(S,i)
   local o=S.occ[i] if not o or o.k=='hero' then return end
   S.occ[i]=false
@@ -765,7 +765,7 @@ end
 ------------------------------------------------------------ 합치기: i번 병사를 j번 병사에게 합친다. j가 남는다
 local function canAbsorb(S,i,j) local o,u=S.occ[i],S.occ[j] return i~=j and o and u and C.unit[o.k] and u.k==o.k or false end
 local function merged(o,u)
-  local v=copy(u) v.xp=(u.xp or 0)+(o.xp or 0)+4
+  local v=copy(u) v.sz=min(#C.grow.cost,(o.sz or 0)+(u.sz or 0)+1) v.xp=(u.xp or 0)+(o.xp or 0)+4
   if (o.pr or 0)>(u.pr or 0) then v.pr,v.br=o.pr,o.br end v.ch=u.ch or o.ch return v
 end
 local function absorb(S,i,j) if not canAbsorb(S,i,j) then return end local u=merged(S.occ[i],S.occ[j]) S.occ[j]=u S.occ[i]=false u.hp=hpOf(S,u) return j end
@@ -817,6 +817,30 @@ local function auto(S,st)
   end
   for _=1,30 do if S.cmd<1 or not autoOne(S,st) then break end done=done+1 end return done
 end
+------------------------------------------------------------ 병력
+-- 부대의 사람 수. 단, 승급, 증원으로 늘어난다
+local function men(S,o)
+  if o.k=='hero' then return 5+S.hero.lv*3 end
+  return 10+2*(ulv(o)-1)+({0,14,36})[(o.pr or 0)+1]+C.grow.men*(o.sz or 0)
+end
+local function menNow(S,o) return max(1,ceil(men(S,o)*min(1,o.hp/hpOf(S,o)))) end
+local function army(S) local n=0 for i=1,#cells do local o=S.occ[i] if o and isU(o.k) then n=n+menNow(S,o) end end return n end
+-- 요괴 한 떼의 머릿수. 날이 갈수록 불어난다(보이는 수일 뿐 세기는 따로 정해져 있다)
+local function horde(S,e) return round((C.enemy[e.k].boss and 10 or e.big and 3 or 1)*10*1.12^(S.day-1)) end
+local function growCost(o) return C.grow.cost[(o.sz or 0)+1] end
+local function grow(S,i)
+  local o=S.occ[i] local c=o and C.unit[o.k] and growCost(o) if not c or S.food<c then return false end
+  S.food=S.food-c o.sz=(o.sz or 0)+1 o.hp=hpOf(S,o) return true
+end
+-- 군량이 넉넉하면 적게 자란 부대부터 늘린다
+local function autoGrow(S)
+  local n=0
+  for _=1,30 do
+    local b for i=1,#cells do local o=S.occ[i] if o and C.unit[o.k] and growCost(o) and (not b or (o.sz or 0)<(S.occ[b].sz or 0) or (o.sz or 0)==(S.occ[b].sz or 0) and (o.pr or 0)>(S.occ[b].pr or 0)) then b=i end end
+    local net=b and harvest(S).food-upkeep(S) if not b or S.food-growCost(S.occ[b])<max(12,-net*2+10) or net<-14 or not grow(S,b) then break end n=n+1
+  end
+  return n
+end
 local function advise(S)
   local m=S.plans[S.day].main if S.day==1 then return 1 end
   if (m=='spirit' or S.day==8) and S.wood>=C.signal[3].w then return 3 end
@@ -827,5 +851,5 @@ local function nodeCost(n) return round(C.nodeCost*C.nodeGrow^(n.d-1)) end
 
 for k,v in pairs{newRun=newRun,net=net,maxCmd=maxCmd,cost=cost,can=can,afford=afford,build=build,yieldAt=yieldAt,harvest=harvest,upkeep=upkeep,raze=raze,move=move,canMove=canMove,explore=explore,trade=trade,toil=toil,charm=charm,waves=waves,startNight=startNight,step=step,ult=ult,ultCost=ultCost,endNight=endNight} do E[k]=v end
 for k,v in pairs{nights=nights,reward=reward,nodeCost=nodeCost,rootCost=rootCost,perDay=perDay,mods=mods,M=M,at=at,branches=branches,heroPend=heroPend,job=job,gun=gun,isU=isU,count=count,units=units,hpOf=hpOf,mastery=mastery,need=need,giveHero=giveHero,heroAt=heroAt,train=train,learn=learn,unlearn=unlearn,ulv=ulv,UO=UO,range=range,attack=attack,upCost=upCost,upgrade=upgrade,promote=promote} do E[k]=v end
-for k,v in pairs{LUCK=LUCK,lvNeed=lvNeed,offer=offer,addCard=addCard,evoReady=evoReady,spinCost=spinCost,spin=spin,smash=smash,hint=hint,finishSpin=finishSpin,mulOf=mulOf,tier=tier,heroT=heroT,hqMax=hqMax,lightOf=lightOf,canUp=canUp,canPro=canPro,openChest=openChest,syn=syn,seen=seen,toss=toss,hire=hire,hireCost=hireCost,absorb=absorb,canAbsorb=canAbsorb,merged=merged,auto=auto,advise=advise} do E[k]=v end
+for k,v in pairs{LUCK=LUCK,lvNeed=lvNeed,offer=offer,addCard=addCard,evoReady=evoReady,spinCost=spinCost,spin=spin,smash=smash,hint=hint,finishSpin=finishSpin,mulOf=mulOf,tier=tier,heroT=heroT,hqMax=hqMax,lightOf=lightOf,canUp=canUp,canPro=canPro,openChest=openChest,syn=syn,seen=seen,toss=toss,hire=hire,hireCost=hireCost,absorb=absorb,canAbsorb=canAbsorb,merged=merged,auto=auto,advise=advise,men=men,menNow=menNow,army=army,horde=horde,growCost=growCost,grow=grow,autoGrow=autoGrow} do E[k]=v end
 return E

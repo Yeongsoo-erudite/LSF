@@ -5,7 +5,7 @@ local VOL=.8
 local function pick()
   local S=G.S
   if G.ov=='tree' then return 'tree' end
-  if G.ov=='title' or G.ov=='choose' or G.ov=='help' or G.ov=='saves' or G.ov=='result' or G.ov=='fallen' or not S then return 'title' end
+  if G.ov=='title' or G.ov=='story' or G.ov=='choose' or G.ov=='help' or G.ov=='saves' or G.ov=='result' or G.ov=='fallen' or not S then return 'title' end
   if G.phase=='night' then return S.day==require'game.data'.C.days and 'boss' or 'night' end
   if G.phase=='day' or G.phase=='dusk' then return S.day%2==1 and 'day1' or 'day2' end
   return 'title'

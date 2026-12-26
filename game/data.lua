@@ -3,6 +3,7 @@ local M={}
 
 -- 기본 수치
 M.C={
+  grow={cost={12,18,28,42,60},atk=0.12,hp=0.15,men=10}, -- 증원: 다섯 번까지, 한 번에 열 명
   days=8,
   nightSec=32,
   spawnSec=15,

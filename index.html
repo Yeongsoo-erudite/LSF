@@ -27,7 +27,7 @@ const ACS=[];for(const n of['AudioContext','webkitAudioContext'])if(window[n]){c
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 const wake=()=>{for(const c of ACS)if(c.state!=='running'&&c.state!=='closed')c.resume().catch(()=>{});const a=document.getElementById('un');if(!navigator.audioSession&&a.paused){if(!a.src){const n=4000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));a.loop=true}a.play().catch(()=>{})}};
 for(const e of['touchend','pointerup','click','keydown'])window.addEventListener(e,wake,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{for(const c of ACS)document.hidden?c.suspend():c.resume().catch(()=>{});if(document.hidden)document.getElementById('un').pause()});
+document.addEventListener('visibilitychange',()=>{for(const c of ACS)document.hidden?c.suspend():c.resume().catch(()=>{});if(document.hidden){document.getElementById('un').pause();window.speechSynthesis&&speechSynthesis.cancel()}});
 const $=i=>document.getElementById(i),DIR='/home/web_user/love/last_beacon/';let FS,busy=false,again=false;
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 function sync(){if(!FS)return;if(busy){again=true;return}busy=true;FS.syncfs(false,()=>{busy=false;if(again){again=false;sync()}})}
@@ -35,7 +35,10 @@ function answer(t){$('ask').hidden=true;$('v').blur();FS.writeFile(DIR+'in.txt',
 function ask(kind,text){const copy=kind==='copy';$('t').textContent={name:'새 이름을 여덟 글자까지 적으세요. 비워 두면 원래 이름으로 돌아갑니다.',copy:'아래 글자를 복사해 두세요.',load:'복사해 둔 저장 글자를 붙여 넣으세요. 지금 진행을 덮어씁니다.'}[kind];
   $('v').value=text;$('v').readOnly=copy;$('v').maxLength=kind==='name'?8:1e7;$('ok').textContent=copy?'복사':kind==='name'?'정하기':'불러오기';$('no').onclick=()=>kind==='name'?answer(text):answer('');
   $('ok').onclick=()=>{if(!copy)return answer($('v').value);$('v').select();navigator.clipboard?.writeText(text).then(()=>$('t').textContent='복사했습니다.',()=>$('t').textContent='자동 복사가 막혀 있습니다. 글자를 길게 눌러 직접 복사하세요.')};$('ask').hidden=false}
-function line(s){if(s==='@sync')sync();else if(s.startsWith('@ask ')){const m=s.match(/^@ask (\w+) ?([\s\S]*)$/);ask(m[1],m[2])}else console.log(s)}
+let voiced=false;const SY=window.speechSynthesis;
+function say2(t){if(!SY)return;SY.cancel();if(!t)return;const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=.92;u.pitch=.9;const v=SY.getVoices().filter(v=>/^ko/i.test(v.lang));if(v.length)u.voice=v.find(x=>/premium|enhanced|향상/i.test(x.name+x.voiceURI))||v[0];last2=voiced?'':t;SY.speak(u)}
+let last2='';for(const e of['touchend','click'])addEventListener(e,()=>{if(voiced||!SY)return;voiced=true;if(last2)say2(last2);else{const u=new SpeechSynthesisUtterance(' ');u.volume=0;SY.speak(u)}},{capture:true,passive:true});
+function line(s){if(s==='@sync')sync();else if(s.startsWith('@say'))say2(s.slice(5));else if(s.startsWith('@ask ')){const m=s.match(/^@ask (\w+) ?([\s\S]*)$/);ask(m[1],m[2])}else console.log(s)}
 var Module={arguments:['./'],INITIAL_MEMORY:134217728,canvas:$('canvas'),print:line,printErr:s=>console.warn(s),totalDependencies:0,setStatus(){},
   monitorRunDependencies(n){if(!n)say('')},
   // 같은 주소의 옛 웹판 저장이 있고 새 저장이 없으면 옮겨 온다

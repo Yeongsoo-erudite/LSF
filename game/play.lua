@@ -9,7 +9,7 @@ local OPEN={beacon=1,lumber=1,farm=1,archer=1,spear=1,luck=2,monk=2,train=2,wall
 G.OPEN=OPEN
 function G.lock(k) return G.meta.runs==0 and G.S and G.S.day<(OPEN[k] or 1) and G.S.hero.lv<9 end
 local FIRST={'<b>벌목장</b>을 숲에, <b>둔전</b>을 들에 지어 보세요. 남은 명령으로 궁수와 창병을 모읍니다. 어려우면 <b>알아서 배치</b>를 누르세요.','<b>도깨비 놀이판</b>이 열렸습니다. 하루 한 번 무료입니다. 오른쪽 위 얼굴에서 주인공의 기술도 골라 보세요.','오늘부터 밤에 올릴 <b>불</b>을 고릅니다. 요괴는 두 방향에서 옵니다.','<b>포루</b>와 <b>품꾼</b>이 열렸습니다. 초록 화살표가 뜬 곳은 더 강하게 올릴 수 있습니다.'}
-local HINT={'오른쪽 위 <b>얼굴</b>을 눌러 첫 기술을 고르세요. 왼쪽 위 <b>놀이판</b>은 매일 한 번 무료입니다.','봉수대 셋을 이으면 하루 명령이 하나 늘어요. 쉬운 밤에는 풍년의 불로 수확을 불리세요.','오늘부터 두 방향에서 오고, 덩치 큰 우두머리도 섞여 있습니다. 붉은 화살표를 확인하세요.','짝이 되는 시설을 증축하면 신통 카드가 강해집니다.','봉수망이 한 줄이면 한 곳만 무너져도 끊깁니다. 우회로를 만드세요.','오늘 밤은 방향마다 우두머리가 하나씩 옵니다. 비기를 아껴 두세요.','오늘 밤은 세 방향에서 옵니다.','마지막 밤입니다. 이 장의 우두머리가 옵니다. 비기를 아껴 두세요.'}
+local HINT={'오른쪽 위 <b>얼굴</b>을 눌러 첫 기술을 고르세요. 왼쪽 위 <b>놀이판</b>은 매일 한 번 무료입니다.','봉수대 셋을 이으면 하루 명령이 하나 늘어요. 쉬운 밤에는 풍년의 불로 수확을 불리세요.','오늘부터 두 방향에서 오고, 덩치 큰 우두머리도 섞여 있습니다. 붉은 화살표를 확인하세요.','부대를 눌러 <b>증원</b>하면 군량으로 병력이 열 명씩 늘어납니다. 남는 군량을 묵히지 마세요.','봉수망이 한 줄이면 한 곳만 무너져도 끊깁니다. 우회로를 만드세요.','오늘 밤은 방향마다 우두머리가 하나씩 옵니다. 비기를 아껴 두세요.','오늘 밤은 세 방향에서 옵니다.','마지막 밤입니다. 이 장의 우두머리가 옵니다. 비기를 아껴 두세요.'}
 local function hint(d) return G.meta.runs==0 and FIRST[d] or HINT[d] end
 
 ------------------------------------------------------------ 능력치와 미리보기
@@ -49,6 +49,7 @@ end
 
 ------------------------------------------------------------ 판 시작과 끝
 function P.begin()
+  local ch=G.meta.ch G.meta.chs=G.meta.chs or {} if not G.meta.chs[tostring(ch)] and STORY then G.meta.chs[tostring(ch)]=1 STORY.chapter(ch,P.begin) return end
   if G.S and G.log then G.logEnd('포기') end
   G.S=E.newRun(G.meta,love.math.random(1,2^31-1),G.meta.hero) G.hist={E.copy(G.S)} G.fx={} G.logStart()
   G.N,G.phase,G.tool,G.sel,G.moving,G.merging,G.undo,G.msg,G.dark,G.ov,G.mod=nil,'day',nil,nil,nil,false,{},hint(1),0,nil,nil did()
@@ -77,6 +78,7 @@ function P.move() G.merging=false G.moving=G.sel end
 function P.absorb() G.merging=true G.moving=G.sel end
 function P.undo() if #G.undo>0 then G.S=table.remove(G.undo) G.sel,G.moving=nil,nil did() end end
 local function try(f,snd) G.snap() if f() then if snd then X.play(snd) end else G.unsnap() end did() end
+function P.grow() local i=G.sel G.snap() if E.grow(G.S,i) then did() B.up(i,false) X.play'bell' G.msg='' else G.unsnap() end end
 function P.raze() G.snap() E.raze(G.S,G.sel) G.sel=nil G.msg='치웠습니다.' did() end
 function P.charm() try(function() return E.charm(G.S,G.sel) end,'bell') end
 function P.trade(f) try(function() return E.trade(G.S,f) end,'coin') end
@@ -85,7 +87,7 @@ function P.toil() try(function() return E.toil(G.S) end) end
 function P.explore() local r=E.explore(G.S,G.sel) if r then G.msg=r G.undo={} G.sel=nil X.play'coin' end did() end
 function P.learn(id) try(function() return E.learn(G.S,id) end,'bell') end
 function P.unlearn() try(function() E.unlearn(G.S) return true end) end
-function P.auto() G.snap() local n=E.auto(G.S) if n==0 then G.unsnap() G.msg='지금 자원으로는 더 할 일이 없습니다.' else G.msg='명령 '..n..'개를 알아서 썼습니다. 마음에 들지 않으면 되돌리기를 누르세요.' X.play'build' end P.desel() did() end
+function P.auto() G.snap() local n=E.auto(G.S) local g=E.autoGrow(G.S) if n+g==0 then G.unsnap() G.msg='지금 자원으로는 더 할 일이 없습니다.' else G.msg='명령 '..n..'개를 알아서 썼습니다.'..(g>0 and ' 병력도 <b>'..g*C.grow.men..'명</b> 늘렸습니다.' or '')..' 마음에 들지 않으면 되돌리기를 누르세요.' X.play'build' end P.desel() did() end
 function P.foe()
   P.desel() local c,o,S={},{},G.S for _,e in ipairs(E.waves(S)) do if not c[e.k] then o[#o+1]=e.k end c[e.k]=(c[e.k] or 0)+1 end
   for i,k in ipairs(o) do o[i]=C.enemy[k].n..' '..c[k] end G.msg='<b>'..table.concat(o,', ')..'</b>. '..G.EDESC[S.plans[S.day].main]
@@ -136,7 +138,7 @@ function P.dusk() P.desel() if G.lock'sig' then P.sig(G.S.day==2 and G.S.wood>=8
 function P.back() G.phase='day' end
 function P.sig(k)
   local c=E.copy(G.S) local n=E.startNight(G.S,k) if not n then return end
-  G.duskS,G.N,G.undo,G.phase,G.paused,G.acc=c,n,{},'night',false,0 local s={} for i,e in ipairs(n.sp) do s[i]='e:'..e.k end G.see(s) X.play'drum'
+  G.duskS,G.N,G.undo,G.phase,G.paused,G.acc=c,n,{},'night',false,0 local s={} for i,e in ipairs(n.sp) do s[i]='e:'..e.k end G.see(s) X.play'drum' local n=0 for _,e in ipairs(G.N.sp) do n=n+E.horde(G.S,e) end G.foes=n G.banner={t=G.time,k=G.S.plans[G.S.day].main,a=G.ORD[G.S.day]..' 밤',b='아군 '..E.army(G.S)..'명, 요괴 '..n..'마리'}
 end
 function P.speed(k) G.speed=k G.meta.speed=k end
 function P.pause() G.paused=not G.paused end

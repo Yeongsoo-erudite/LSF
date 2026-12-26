@@ -1,183 +1,275 @@
--- 전장 지도 그리기. 작은 도트 판에 그린 뒤 통째로 키운다
+-- 전장 그리기. 한 칸에 한 부대가 서고, 병력만큼 병사가 보인다. 두 배로 촘촘한 도트 판에 그려 키운다
 local G,E,A,X,data=require'game.state',require'game.engine',require'game.art',require'game.sound',require'game.data'
+local FIRES=require'game.fires'
 local C,CH,HEROES=data.C,data.CH,data.HEROES
-local lg,floor,sin,cos,abs,max,min,pi=love.graphics,math.floor,math.sin,math.cos,math.abs,math.max,math.min,math.pi
-local B={W=0,H=0,K=2}
-local HX,HY=21,24
+local lg,floor,ceil,sin,cos,abs,max,min,pi,sqrt=love.graphics,math.floor,math.ceil,math.sin,math.cos,math.abs,math.max,math.min,math.pi,math.sqrt
+local B={W=0,H=0,K=2,cam={z=1,x=0,y=0}}
+local HX,HY,N91=42,48,#E.cells
 local ox,oy=0,0
 local function round(x) return floor(x+.5) end
-local function XY(i) local c=E.cells[i] return ox+HX*c.q,oy+HY*c.r+12*c.q end
+local function XY(i) local c=E.cells[i] return ox+HX*c.q,oy+HY*c.r+24*c.q end
 B.XY=XY
+local function H1(n) local x=sin(n*127.1+311.7)*43758.5453 return x-floor(x) end -- 늘 같은 값이 나오는 흩뿌리기
+local HT={} for i=0,1023 do HT[i]=H1(i) end
+local function rn(n) return HT[floor(n)%1024] end
 local function rect(x,y,w,h,c,al) A.col(c,al) lg.rectangle('fill',floor(x),floor(y),w,h) end
 local function dot(x,y,w,c,al) rect(round(x-w/2),round(y-w/2),w,w,c,al) end
-local function ring(x,y,r,ry,c,n) A.col(c) n=n or 1 local m=max(10,round(r*3)) for i=0,m-1 do local a=i/m*6.283 lg.rectangle('fill',round(x+cos(a)*r),round(y+sin(a)*ry),n,n) end end
+local function ring(x,y,r,ry,c,n,al) A.col(c,al) n=n or 2 local m=max(12,round(r*2)) for i=0,m-1 do local a=i/m*6.283 lg.rectangle('fill',round(x+cos(a)*r),round(y+sin(a)*ry),n,n) end end
 local fonts={}
-local function txt(s,x,y,c,f)
-  f=f or 10 local F=fonts[f] if not F then F=lg.newFont(f==10 and 'assets/Galmuri9.ttf' or 'assets/Galmuri11.ttf',f,'mono') F:setFilter('nearest','nearest') fonts[f]=F end
+local function txt(s,x,y,c,f,al)
+  f=f or 12 local F=fonts[f] if not F then F=lg.newFont('assets/Galmuri11.ttf',f,'mono') F:setFilter('nearest','nearest') fonts[f]=F end
   lg.setFont(F) s=tostring(s) x,y=round(x-F:getWidth(s)/2),round(y-F:getHeight()/2)
-  A.col(A.INK) for _,o in ipairs{{-1,0},{1,0},{0,-1},{0,1},{1,1},{-1,1}} do lg.print(s,x+o[1],y+o[2]) end A.col(c) lg.print(s,x,y)
-  return F:getWidth(s)
+  A.col(A.INK,al) for _,o in ipairs{{-1,0},{1,0},{0,-1},{0,1},{1,1},{-1,1}} do lg.print(s,x+o[1],y+o[2]) end A.col(c,al) lg.print(s,x,y) return F:getWidth(s)
 end
-local function bar(x,y,p,w,c) x,y=round(x-w/2),round(y) rect(x-1,y-1,w+2,4,A.INK) rect(x,y,w,2,'#6b5a78') rect(x,y,max(0,round(w*p)),2,c or (p>.5 and '#7be05f' or '#ffb52e')) end
+local function bar(x,y,p,w,c) x,y=round(x-w/2),round(y) rect(x-1,y-1,w+2,5,A.INK) rect(x,y,w,3,'#5b4a68') rect(x,y,max(0,round(w*p)),3,c or (p>.5 and '#7be05f' or '#ffb52e')) rect(x,y,max(0,round(w*p)),1,'#ffffff',.35) end
 
------------------------------------------------------------- 크기와 바탕
+------------------------------------------------------------ 크기, 확대, 바탕
 function B.fit(x,y,w,h) -- 실제 화소 단위
   if B.x==x and B.y==y and B.w==w and B.h==h then return end
   B.x,B.y,B.w,B.h=x,y,w,h
-  local k=min(w/246,h/282) if k>=1.5 then k=floor(k*4)/4 end B.K=k
-  B.W,B.H=math.ceil(w/k),math.ceil(h/k) ox,oy=floor(B.W/2),floor(B.H/2)-3
-  B.lo=lg.newCanvas(B.W,B.H,{dpiscale=1}) B.lo:setFilter('nearest','nearest') B.base=nil G.fx={}
+  local k=min(w/484,h/566) if k>=2 then k=floor(k*4)/4 end B.K=k
+  B.W,B.H=ceil(w/k),ceil(h/k) ox,oy=floor(B.W/2),floor(B.H/2)+4
+  B.lo=lg.newCanvas(B.W,B.H,{dpiscale=1}) local f=k>=2 and 'nearest' or 'linear' B.lo:setFilter(f,f)
+  B.lm=lg.newCanvas(ceil(B.W/4),ceil(B.H/4),{dpiscale=1}) B.lm:setFilter('linear','linear') B.base=nil G.fx={} B.stuck={}
 end
-local GR={plain={'#a9d977','#a2d270','#8fc25f'},forest={'#8fca6d','#88c467','#73ae57'},mount={'#c2c79a','#bbc092','#a3a97e'},field={'#e8d27c','#e1ca73','#c9ae5a'},sea={'#5cb8e6','#54b0e0','#3f97cc'},ruin={'#c9cfa8','#c2c8a0','#a9b088'}}
+local cam=B.cam
+local function clampCam() cam.z=max(1,min(3,cam.z)) local mx,my=B.w*(cam.z-1)/2,B.h*(cam.z-1)/2 cam.x=max(-mx,min(mx,cam.x)) cam.y=max(-my,min(my,cam.y)) end
+function B.inside(px,py) return B.x and px>=B.x and py>=B.y and px<B.x+B.w and py<B.y+B.h end
+function B.zoom(f,px,py) local z0=cam.z cam.z=max(1,min(3,z0*f)) local r=cam.z/z0 local cx,cy=px-B.x-B.w/2,py-B.y-B.h/2 cam.x=cx-(cx-cam.x)*r cam.y=cy-(cy-cam.y)*r clampCam() end
+function B.pan(dx,dy) cam.x=cam.x+dx cam.y=cam.y+dy clampCam() end
+function B.look() if cam.z>1.05 then cam.z=1 else cam.z=2 local hx,hy=XY(G.sel or E.heroAt(G.S) or E.HQ) cam.x,cam.y=-(hx*B.K-B.w/2)*2,-(hy*B.K-B.h/2)*2 end clampCam() end
+
 local ORDER={}
-local function terrain(i)
-  local S=G.S local t,j=S.terr[i],i-1 local h,x,y,c=j*37%11,0,0,GR[t] x,y=XY(i) A.cell(x,y,c[j%2+1])
-  local function D(k,a,b) lg.setColor(1,1,1) A.at(k,x+a,y+b) end
-  rect(x-7,y+11,14,1,c[3]) for q=0,4 do rect(x+(h+q*7)*13%18-9,y+(h+q*5)*11%16-8,2,1,c[3]) end
-  local o=S.occ[i] or i==E.HQ
-  if t=='sea' then for _,p in ipairs{{-7,-6},{2,-1},{-5,5}} do rect(x+p[1]+h%3,y+p[2],5,1,'#b8ecff') rect(x+p[1]+1+h%3,y+p[2]-1,2,1,'#e6faff') end return end
-  if t=='forest' then D('d_tree',-13,-13) if o then D('d_tree',1,-14) else D('d_tree',-2,-8) end end
-  if t=='mount' then D('d_rock',-11,o and -11 or -7) end
-  if o then return end
-  if t=='field' then for _,p in ipairs{{-9,-8},{2,-9},{-4,0}} do D('d_wheat',p[1],p[2]) end elseif t=='ruin' then D('d_tomb',-8,-12)
-  elseif t=='plain' then if h%3==0 then D('d_flower',-5,-1) end if h%4==1 then D('d_flower2',5,4) end end
+local TREES={'d_tree0','d_tree1','d_tree2','d_pine0','d_pine1'}
+local function deco(i) -- 시설이 서면 뒤쪽 가장자리에만 남긴다
+  local S=G.S local t,x,y=S.terr[i],XY(i) local o=S.occ[i] or i==E.HQ
+  local function D(k,a,b) lg.setColor(0,0,0,.18) lg.ellipse('fill',floor(x+a),floor(y+b),8,3) lg.setColor(1,1,1) A.put(k,x+a,y+b) end
+  if t=='forest' then
+    for j=1,o and 4 or 9 do local a,b=(j*17+i*7)%44-22,-20+floor((j-1)*(o and 1.2 or 4.8)) local lim=28-abs(b)*.55 a=max(-lim+6,min(lim-6,a)) if o then a=(j-2.5)*13 end D(TREES[(i*3+j*2)%5+1],a,b) end
+  elseif t=='mount' then if o then D('d_rocks',(i%2)*20-10,-13) else D(i%2==0 and 'd_rock0' or 'd_rock1',0,14) if i%3==0 then D('d_pine0',-16,17) D('d_pine1',15,18) end end
+  elseif t=='field' then if not o then for r=0,5 do for c=0,7 do local a,b=c*6-21+(r%2)*3,-15+r*6 if abs(a)<26-abs(b)*.5 then lg.setColor(1,1,1) A.put('d_wheat'..(r+c+i)%2,x+a,y+b) end end end end
+  elseif t=='ruin' then D('d_tomb',0,14) D('d_tree2',-16,12)
+  elseif t=='plain' and not o then if i%5==0 then D('d_bloom',-12,-2) elseif i%7==0 then D('d_tree1',12,-4) end end
 end
 function B.bake() B.base=nil end
+local SEA={}
 local function bake()
-  if #ORDER==0 then for i=1,#E.cells do ORDER[i]=i end end
+  if #ORDER==0 then for i=1,N91 do ORDER[i]=i end end
   E.sort(ORDER,function(a,b) local _,p=XY(a) local _,q=XY(b) return p<q end)
-  B.base=B.base0 if not B.base or B.base:getWidth()~=B.W or B.base:getHeight()~=B.H then B.base=lg.newCanvas(B.W,B.H,{dpiscale=1}) B.base0=B.base end
-  lg.push('all') lg.reset() lg.setCanvas(B.base) lg.clear(0,0,0,0)
-  for i=1,#E.cells do local x,y=XY(i) local s=G.S.terr[i]=='sea' A.cell(x,y+10,A.INK) A.cell(x,y+8,s and '#3a7fb0' or '#b5794a') A.cell(x,y+3,s and '#4a9fd0' or '#8fbf5a') end
-  for _,i in ipairs(ORDER) do terrain(i) end lg.pop()
+  B.base=B.base0 if not B.base or B.base:getWidth()~=B.W or B.base:getHeight()~=B.H then B.base=lg.newCanvas(B.W,B.H,{dpiscale=1}) B.base:setFilter('nearest','nearest') B.base0=B.base end
+  SEA={} lg.push('all') lg.reset() lg.setCanvas(B.base) lg.clear(0,0,0,0) lg.setColor(1,1,1)
+  for i=1,N91 do local x,y=XY(i) if E.D[i][E.HQ]==C.radius then A.put('cliff',x,y) end end
+  for i=1,N91 do local x,y=XY(i) A.cell(x-1,y,'#7a8f58') A.cell(x+1,y+1,'#7a8f58') end lg.setColor(1,1,1)
+  for i=1,N91 do local x,y=XY(i) local t=G.S.terr[i] A.put('g_'..t..(i*7%3),x,y) if t=='sea' then SEA[#SEA+1]=i end end
+  for _,i in ipairs(ORDER) do deco(i) end lg.pop()
 end
 
+------------------------------------------------------------ 대형: 병사가 설 자리
+local FORM={}
+local function form(kind,n,dir) -- dir: 0~11, 30도 간격으로 바라보는 쪽
+  local id=kind..n..'/'..dir if FORM[id] then return FORM[id] end
+  local a=dir*pi/6 local fx,fy,px,py=cos(a),sin(a),-sin(a),cos(a) local L={}
+  local function add(f,p) L[#L+1]={round(fx*f+px*p),round((fy*f+py*p)*.66)} end
+  if kind=='spear' then -- 장창: 어깨를 맞댄 세 줄
+    local c=ceil(n/3) for k=0,n-1 do local r=floor(k/c) local m=min(c,n-r*c) add(12-r*8,(k%c-(m-1)/2)*min(7,46/c)) end
+  elseif kind=='archer' then -- 궁수: 엇갈린 세 줄
+    local c=ceil(n/3) for k=0,n-1 do local r=floor(k/c) local m=min(c,n-r*c) add(6-r*9,(k%c-(m-1)/2+(r%2)*.5-.25)*min(8,46/c)) end
+  elseif kind=='horse' then -- 기병: 쐐기
+    local k,r=0,0 while k<n do for q=0,r do if k<n then add(13-r*10,(q-r/2)*14) k=k+1 end end r=r+1 end
+  else for k=0,n-1 do local q,t=sqrt((k+.5)/n)*(kind=='mob' and 21 or 19),k*2.39996 L[#L+1]={round(cos(t)*q),round(sin(t)*q*.62)} end end
+  E.sort(L,function(u,v) return u[2]<v[2] end) FORM[id]=L return L
+end
+local function drawn(n) return min(24,round(6+n*.4)) end
+local facing,shotAt,shown,bdir={},{},{},{}
+local function dirOf(dx,dy) return round(math.atan2(dy/.8,dx)/(pi/6))%12 end
+local function baseDir(i) if facing[i] then return facing[i] end local s=G.S.plans[G.S.day].sides local c,b,bv=E.cells[i],s[1],-1e9 for _,q in ipairs(s) do local v=c.x*cos(q*pi/3)+c.y*sin(q*pi/3) if v>bv then bv=v b=q end end return b*2%12 end
+
 ------------------------------------------------------------ 효과
-local function fx(t) t.l=1 G.fx[#G.fx+1]=t end
+local function fx(t) t.l=1 G.fx[#G.fx+1]=t return t end
 function B.up(i,big,v) local x,y=XY(i) fx{t='up',x=x,y=y,v=v or big and .012 or .028,big=big} end
+local function puff(x,y,c) fx{t='puff',x=x,y=y,v=.05,c=c} end
+local GUNS={cannon=true,beacon=true,hq=true}
+local flash=0
+local function shotKind(i,k) local S,o=G.S,G.S.occ[i]
+  if i==E.HQ or k=='beacon' then return 'fire' end if not o then return 'fire' end local br=o.br or ''
+  if k=='cannon' then return br=='aa' and 'rocket' or br:sub(1,1)=='b' and 'gun' or 'ball' end
+  if k=='archer' then return br=='ba' and 'gun' or 'arrow' end
+  if k=='hero' then return HEROES[S.hero.id].rg>1 and (S.hero.id=='seorin' and 'ball' or 'fire') or 'slash' end
+  if k=='monk' and br=='ba' then return 'spark' end return 'thrust' end
 local SND={shot='shot',hit='hit',die='die',bolt='zap'}
 function B.drain()
-  local N=G.N
+  local N,S=G.N,G.S
   for _,f in ipairs(N.fx) do
-    if f.hq then G.shake=max(G.shake,6) X.play'drum' elseif SND[f.t] then X.play(SND[f.t],f.m) end
+    if f.hq then G.shake=max(G.shake,8) X.play'drum' elseif SND[f.t] then X.play(SND[f.t],f.m) end
     local x,y=XY(f.a) local u,w=x,y
     if f.nx then u,w=XY(f.c and f.t=='shot' and f.c or f.a) if f.nx>0 then local q,z=XY(f.nx) u,w=u+(q-u)*f.p,w+(z-w)*f.p end end
     if f.t=='die' then
-      fx{t='orb',x=u,y=w,v=.028} for q=0,min(6,f.c)-1 do fx{t='coin',x=u+q*5,y=w,v=.022} end fx{t='die',x=u,y=w,v=.03}
-    elseif f.t=='toss' then local a,b=XY(E.HQ) fx{t='toss',sx=a,sy=b-16,x=x,y=y,v=.03}
-    elseif f.t=='shot' then fx{t='shot',k=f.k,g=f.g,x=x,y=y,u=u,w=w,v=.09}
-    elseif f.t=='bolt' then fx{t='bolt',x=u,y=w,v=.08}
-    elseif f.t=='dmg' then fx{t='dmg',n=f.n,cr=f.cr,x=u+(math.random()-.5)*9,y=w,v=.03}
-    else fx{t=f.t,x=x,y=y,v=f.t=='hit' and .1 or .025} end
+      fx{t='orb',x=u,y=w,v=.028} for q=0,min(6,f.c)-1 do fx{t='coin',x=u+q*9,y=w,v=.022} end for q=1,5 do puff(u+rn(q*7+G.time*60)*30-15,w+rn(q*3+G.time*60)*18-9,'#d8c9f0') end
+    elseif f.t=='toss' then local a,b=XY(E.HQ) fx{t='toss',sx=a,sy=b-36,x=x,y=y,v=.03}
+    elseif f.t=='shot' then
+      local k=shotKind(f.a,f.k) local d=dirOf(u-x,w-y) if E.cells[f.a] then facing[f.a]=d shotAt[f.a]=G.time end
+      local o=S.occ[f.a] local n=o and E.isU(o.k) and o.k~='hero' and drawn(E.menNow(S,o)) or 6
+      fx{t='shot',k=k,g=f.g,x=x,y=y,u=u,w=w,n=min(k=='arrow' and 18 or 10,n),s=floor(G.time*60)%900,v=(k=='arrow' and .032 or k=='ball' and .04 or k=='rocket' and .032 or k=='fire' and .05 or .085)}
+      if k=='ball' then for q=0,3 do fx{t='smoke',x=x+cos(d*pi/6)*(18+q*3),y=y-12+sin(d*pi/6)*(14+q*2),v=.03+q*.004} end end
+    elseif f.t=='bolt' then fx{t='bolt',x=u,y=w,v=.07} flash=max(flash,.3)
+    elseif f.t=='dmg' then if f.cr or f.n>60 or #N.en<7 then fx{t='dmg',n=f.n,cr=f.cr,x=u+(math.random()-.5)*20,y=w,v=.03} end
+    elseif f.t=='hit' then fx{t='hit',x=x+rn(G.time*99)*30-15,y=y+rn(G.time*77)*16-8,v=.1}
+    else fx{t=f.t,x=x,y=y,v=.025} if f.t=='ult' then flash=.6 end end
   end
-  N.fx={} while #G.fx>220 do table.remove(G.fx,1) end
+  N.fx={} while #G.fx>260 do table.remove(G.fx,1) end
 end
-local GUNS={cannon=true,beacon=true,hq=true}
+local function boom(x,y,z,r) -- 터지는 불
+  for j=0,17 do local a=j*.349+r local q=r*z*(.6+.4*rn(j*13)) dot(x+cos(a)*q,y+sin(a)*q*.66-z*8,round((1-z)*r*.42)+1,z<.35 and '#fff3b0' or j%3==0 and '#ff5a2e' or '#ffb02e') end
+  if z<.4 then A.col('#fff6d0') lg.ellipse('fill',floor(x),floor(y-3),r*.5*(1-z),r*.36*(1-z)) end
+end
+local SHOT={
+  arrow=function(q,p) -- 화살비: 부대원 수만큼 높이 떠올라 쏟아진다
+    local d=sqrt((q.u-q.x)^2+(q.w-q.y)^2) local arc=34+d*.3
+    for j=1,q.n do local s=q.s+j*5 local lag=rn(s)*.3 local z=(p*1.32-lag) if z>0 and z<1 then
+      local x0,y0=q.x+rn(s+1)*34-17,q.y-10+rn(s+2)*18-9 local x1,y1=q.u+rn(s+3)*38-19,q.w+rn(s+4)*24-12
+      local x,y=x0+(x1-x0)*z,y0+(y1-y0)*z-arc*4*z*(1-z) local vx,vy=x1-x0,(y1-y0)-arc*4*(1-2*z)
+      lg.setColor(1,1,1) A.spin('x_arrow',floor(x),floor(y),math.atan2(vy,vx)) if q.g then dot(x,y,2,'#ffe169') end
+    elseif z>=1 and not q['d'..j] then q['d'..j]=true local k=B.stuck k[#k+1]={q.u+rn(s+3)*38-19,q.w+rn(s+4)*24-12,G.time+1.1,rn(s+5)} if #k>140 then table.remove(k,1) end end end end,
+  rocket=function(q,p) for j=1,q.n do local s=q.s+j*5 local z=p*1.4-rn(s)*.4 if z>0 and z<1 then local x1,y1=q.u+rn(s+3)*44-22,q.w+rn(s+4)*28-14 local x,y=q.x+(x1-q.x)*z,q.y-20+(y1-q.y+20)*z-220*z*(1-z)*.5+sin(z*20+j)*2 dot(x,y,3,'#fff3b0') for t=1,4 do dot(x-(x1-q.x)*.025*t,y+3*t*(1-2*z)+2,3-floor(t/2),t<3 and '#ff8f2b' or '#b8a8b8',1-t*.18) end elseif z>=1 and z<1.3 then boom(q.u+rn(s+3)*44-22,q.w+rn(s+4)*28-14,(z-1)/.3,11) end end end,
+  gun=function(q,p) for j=1,q.n do local s=q.s+j*3 local z=p*1.5-rn(s)*.5 if z>0 and z<1 then local x0,y0=q.x+rn(s+1)*28-14,q.y-9+rn(s+2)*14-7 local x,y=x0+(q.u+rn(s+3)*24-12-x0)*z,y0+(q.w-6+rn(s+4)*14-7-y0)*z dot(x,y,2,'#fff3b0') dot(x-(q.u-q.x)*.04,y-(q.w-q.y)*.04,2,'#ffb02e',.7) if z<.3 then dot(x0,y0,5,'#fff3b0') end end end end,
+  ball=function(q,p) if p<.62 then local z=p/.62 local x,y=q.x+(q.u-q.x)*z,q.y-16+(q.w-q.y+16)*z-30*4*z*(1-z)*.6 dot(x,y,7,A.INK) dot(x-1,y-1,3,'#8c96b8') for t=1,4 do dot(x-(q.u-q.x)*.03*t,y+t,3,'#ff8f2b',.8-t*.17) end else boom(q.u,q.w,(p-.62)/.38,26) if not q.b then q.b=true G.shake=max(G.shake,2.5) end end end,
+  fire=function(q,p) if p<.75 then local z=p/.75 local x,y=q.x+(q.u-q.x)*z,q.y-24+(q.w-q.y+20)*z-24*4*z*(1-z)*.5 for t=5,0,-1 do dot(x-(q.u-q.x)*.022*t,y+t,6-t,t>3 and '#ff5a2e' or t>1 and '#ff8f2b' or '#fff3b0') end else boom(q.u,q.w,(p-.75)*4,12) end end,
+  slash=function(q,p) for j=0,15 do local a=-2.4+j*.2+p*1.8 local w=j>4 and j<12 and 4 or 2 dot(q.u+cos(a)*(18+p*6),q.w-4+sin(a)*(14+p*4),w,j%2==0 and '#fff6d0' or '#ffd23f',1-p*.6) end end,
+  spark=function(q,p) for j=1,3 do local x,y=q.u+rn(q.s+j)*30-15,q.w-46 for t=0,8 do local z=y+t*6 dot(x+rn(q.s+j*9+t+floor(p*4)*3)*9-4,z,t%2==0 and 3 or 2,'#ffe169',1-p) end end end,
+  thrust=function(q,p) for j=1,min(6,q.n) do local s=q.s+j*7 local a=rn(s)*6.28 dot(q.u+rn(s+1)*26-13+cos(a)*p*7,q.w-4+rn(s+2)*16-8+sin(a)*p*5,3-floor(p*2.9),q.g and '#ffe169' or '#ffffff',1-p*.5) end end}
 local FX={
-  shot=function(q,p)
-    local x,y=q.x+(q.u-q.x)*p,q.y+(q.w-q.y)*p-sin(p*3.14)*5
-    if q.k=='archer' then local a=math.atan2(q.w-q.y,q.u-q.x) for j=0,5 do dot(x-cos(a)*j,y-sin(a)*j,j>0 and 1 or 2,j<2 and '#ffffff' or q.g and '#ffd23f' or '#e6d6b8') end
-    elseif GUNS[q.k] or q.k=='hero' and HEROES[G.S.hero.id].rg>1 then dot(x,y,5,A.INK) dot(x,y,3,'#ffb52e') if p>.75 then ring(q.u,q.w,22*(p-.6),16*(p-.6),'#ff8a2b',2) end
-    else for j=0,6 do local a=-2.2+j*.3+p*1.5 dot(q.u+cos(a)*9,q.w+sin(a)*8,j>2 and j<5 and 3 or 2,q.k=='hero' and '#ffd23f' or '#ffffff') end end end,
-  die=function(q,p) for j=0,5 do local a=j*1.05 dot(q.x+cos(a)*14*p,q.y+sin(a)*10*p,max(1,round(4*q.l)),j%2==1 and '#ffffff' or '#d8c9f0') end end,
-  bolt=function(q,p) for j=0,10 do local y=q.y*j/10 local x=q.x+(j<10 and (j*37+round(q.x))%9-4 or 0) dot(x,y,4,'#fff6b8') dot(x+2,y+q.y/20,3,'#ffe169') end ring(q.x,q.y,12*p,7*p,'#ffffff',2) end,
-  coin=function(q,p) local e=p*p lg.setColor(1,1,1) A.put('coin',q.x+(B.W*.45-q.x)*e,q.y+4-sin(p*3)*14-(q.y+20)*e,.5) end,
-  orb=function(q,p) local e=p*p*p dot(q.x+(B.W/2-q.x)*e+sin(p*6+q.x)*8*(1-p),q.y+(6-q.y)*e,4,'#7ff0dc') end,
-  dmg=function(q,p) if q.cr or q.n>30 or not G.N or #G.N.en<9 then txt(q.n,q.x,q.y-10-p*10,q.cr and '#ff8a5c' or q.n>30 and '#ffe169' or '#ffffff',q.cr and 12 or 10) end end,
-  hit=function(q) dot(q.x,q.y,round(9*q.l)+1,'#ff5a4d') end,
-  toss=function(q,p)
-    local e=min(1,p*2.2)
-    if p<.45 then local x,y=q.sx+(q.x-q.sx)*e,q.sy+(q.y-q.sy)*e-sin(e*3.14)*30 dot(x,y,7,'#ff8a2b') dot(x,y,4,'#fff3a6')
-    else local z=(p-.45)*1.8 for j=0,13 do local a=j*.449 dot(q.x+cos(a)*24*z,q.y+sin(a)*17*z,round(6*(1-z))+1,j%2==1 and '#ff8a2b' or '#ffd23f') end end end,
-  up=function(q,p)
-    local b,h=q.big,q.big and 90 or 42 local w=round((b and 26 or 14)*sin(q.l*3.1)) rect(round(q.x-w/2),round(q.y+8-h),max(0,w),h,'#fff0a0',.55*q.l)
-    ring(q.x,q.y+7,(b and 40 or 18)*p,(b and 18 or 8)*p,'#ffd23f',2)
-    if q.l>.2 then lg.setColor(1,1,1) for j=0,b and 11 or 4 do local a,d=j*2.4,(b and 34 or 16)*(.3+p) A.at('m_star',q.x+cos(a)*d-4,q.y+sin(a)*d*.6-p*26-4) end end end}
-local function blast(q,p) local u=q.t=='ult' ring(q.x,q.y,(u and 120 or 20)*p,(u and 100 or 14)*p,u and '#ffb52e' or '#4a3a7a',u and 4 or 2) end
+  shot=function(q,p) SHOT[q.k](q,p) end,
+  puff=function(q,p) lg.setColor(1,1,1,1-p) A.put('x_smoke'..min(3,floor(p*4)),q.x,q.y-p*10,.7) end,
+  smoke=function(q,p) lg.setColor(.9,.88,.95,.8*(1-p)) A.put('x_smoke'..min(3,floor(p*4)),q.x,q.y-p*16) end,
+  bolt=function(q,p) local x=q.x for y=q.y,-10,-9 do local nx=x+rn(y+floor(p*3)*31+q.x)*18-9 A.col(p<.5 and '#ffffff' or '#ffe169',1-p*.7) lg.setLineWidth(p<.4 and 5 or 3) lg.line(x,y,nx,y-9) x=nx end lg.setLineWidth(1) boom(q.x,q.y,p,16) end,
+  coin=function(q,p) local e=p*p lg.setColor(1,1,1) A.put('coin',q.x+(B.W*.45-q.x)*e,q.y+8-sin(p*3)*28-(q.y+30)*e,.5) end,
+  orb=function(q,p) local e=p*p*p local x,y=q.x+(B.W/2-q.x)*e+sin(p*6+q.x)*14*(1-p),q.y+(10-q.y)*e dot(x,y,6,'#4fd0c0') dot(x-1,y-1,3,'#e8fffb') end,
+  dmg=function(q,p) txt(q.n,q.x,q.y-24-p*18,q.cr and '#ff8a5c' or q.n>60 and '#ffe169' or '#ffffff',q.cr and 24 or 12) end,
+  hit=function(q) for j=0,4 do local a=j*1.26 dot(q.x+cos(a)*(1-q.l)*9,q.y-6+sin(a)*(1-q.l)*7,3,j%2==0 and '#ff5a4d' or '#ffd0a0',q.l) end end,
+  toss=function(q,p) local e=min(1,p*2.2)
+    if p<.45 then local x,y=q.sx+(q.x-q.sx)*e,q.sy+(q.y-q.sy)*e-sin(e*3.14)*70 for t=6,0,-1 do dot(x-(q.x-q.sx)*.018*t,y+t*2*(2*e-1)*-1,15-t*2,t>4 and '#b8342c' or t>2 and '#ff5a2e' or t>0 and '#ff8f2b' or '#fff3b0') end
+    else if not q.b then q.b=true G.shake=max(G.shake,7) flash=max(flash,.5) end boom(q.x,q.y,(p-.45)/.55,46) boom(q.x,q.y,min(1,(p-.45)*2.4),24) end end,
+  up=function(q,p) local b,h=q.big,q.big and 170 or 80 local w=round((b and 48 or 26)*sin(q.l*3.1)) rect(round(q.x-w/2),round(q.y+14-h),max(0,w),h,'#fff0a0',.5*q.l) ring(q.x,q.y+10,(b and 74 or 34)*p,(b and 34 or 16)*p,'#ffd23f',3)
+    if q.l>.2 then lg.setColor(1,1,1) for j=0,b and 15 or 6 do local a,d=j*2.4,(b and 62 or 30)*(.3+p) A.at('m_star',q.x+cos(a)*d-4,q.y+sin(a)*d*.6-p*48-4) end end end}
+local function blast(q,p) local u=q.t=='ult' ring(q.x,q.y,(u and 240 or 40)*p,(u and 200 or 28)*p,u and '#ffb52e' or '#7a5fc0',u and 6 or 3,1-p*.5) end
 
------------------------------------------------------------- 한 장면
-local function epos(e)
-  local a,b=XY(e.c) local j,k=(e.id*53%17/17-.5)*10,(e.id*29%13/13-.5)*7
-  if e.nx>0 then local c,d=XY(e.nx) a,b=a+(c-a)*e.p,b+(d-b)*e.p end return a+j,b+k
+------------------------------------------------------------ 부대, 시설, 요괴
+local function light(x,y,r,c,al) A.col(c,al) lg.draw(A.glow,(x-r)/4,(y-r)/4,0,r/128,r/128) end
+local LQ={} -- 이번 장면의 불빛
+local function lamp(x,y,r,c,al) LQ[#LQ+1]={x,y,r,c,al} end
+local EM={} -- 어둠을 덮은 뒤 그릴 빛나는 것
+local function flames(k,x,y,t,sz) for j,f in ipairs(FIRES[k] or {}) do local s=f[3]
+  EM[#EM+1]=function() lg.setColor(1,1,1) A.put(s..floor(t*9+j*1.7+x)%4,x+f[1],y+f[2]) for q=0,1 do local p=(t*.7+q/2+j*.31+x*.01)%1 dot(x+f[1]+sin(t*3+q*2+j)*5*p,y+f[2]-14-p*30,p<.5 and 2 or 1,p<.6 and '#ffd98a' or '#ff8f2b',1-p) end end
+  lamp(x+f[1],y+f[2]-6,(s=='f_x' and 60 or s=='f_l' and 48 or 34)+rn(floor(t*8)+j)*4,'#ffb060',.7) end end
+local BANNER={archer='#3fb0a5',spear='#e0523f',monk='#f0a02e'}
+local function cloth(x,y,c,t) rect(x,y-30,2,30,'#6d4530') dot(x+1,y-31,3,'#ffd257') for q=0,11 do local w=round(sin(t*5-q*.5+x)*q*.14) rect(x+2+q,y-29+w,1,9,c) rect(x+2+q,y-29+w,1,1,'#ffffff',.35) end rect(x+5,y-27,4,4,'#fff3c4') end
+local function losses(key,n,x,y,L) local b=shown[key] if b and n<b then for q=n+1,min(b,n+6) do local p=L[(q-1)%#L+1] puff(x+p[1],y+p[2]) end end shown[key]=n end
+local function drawUnit(o,i,x,y,t,al)
+  local S,N=G.S,G.N local hero=o.k=='hero' local br=hero and '' or o.br or '' local n=drawn(E.menNow(S,o)) local kind=o.k
+  if hero then kind='mob' n=min(12,n) elseif o.k=='spear' and br:sub(1,1)=='b' and br~='bb' then kind='horse' n=ceil(n*.55) elseif o.k=='monk' then kind='monk' elseif o.k=='archer' then kind='archer' end
+  local d=baseDir(i) local L=form(kind,n,d) local a=d*pi/6 local cx,cy=cos(a),sin(a)*.66 local flip=cos(a)<-.1 local since=G.time-(shotAt[i] or -9)
+  losses('u'..i,n,x,y,L)
+  local melee=E.UO(S,o).melee local push=melee and N and max(0,1-since/.9)*(kind=='horse' and 16 or 11) or 0 -- 앞으로 밀고 나간다
+  local key=hero and 'u_'..S.hero.id or 'u_'..o.k..(br~='' and '@'..br or '')
+  for k,p in ipairs(L) do local lag=rn(k*7+i)*.14 local f=since>lag and since<.3+lag and 2 or N and since<1.2 and floor(t*8+k)%2 or floor(t*1.6+rn(k*3+i)*2)%2
+    local hop=N and N.buff>0 and round(abs(sin(t*9+k))*3) or 0 local gx,gy=x+p[1]+cx*push,y+p[2]+cy*push+4 lg.setColor(0,0,0,.2*al) lg.rectangle('fill',floor(gx-4),floor(gy-1),8,2) lg.setColor(1,1,1,al) A.man(key..'#'..f,gx,gy-hop,flip) end
+  if hero then -- 주인공은 부대 가운데에 크게
+    local T=E.heroT(S) ring(x,y+8,16,7,floor(t*3)%2==0 and '#ffd23f' or '#fff3a6',2) lg.setColor(1,1,1,al) A.man(A.faceId(S.hero.id,T,S.hero.br)..(floor(t*2)%2==1 and '/1' or ''),x+cx*push,y+11-(since<.25 and 4 or 0),flip)
+    if T>1 then lamp(x,y-8,46,'#ffdc78',.5) else lamp(x,y-8,30,'#ffcf90',.4) end
+  elseif (o.pr or 0)>0 then lg.setColor(1,1,1,al) A.man(o.k..'@'..br..(floor(t*2+i)%2==1 and '/1' or ''),x-cx*9,y+8-cy*9-(since<.2 and 2 or 0),flip) end
+  if al==1 then cloth(round(x-cx*17-(flip and -5 or 5)),round(y-cy*17+4),hero and '#ffb52e' or BANNER[o.k],t+i) end
+  if N and N.buff>0 then ring(x,y+4,25,13,'#ff5a4d',2) end
 end
-local function drawEnemy(e,x,y,t,f,nt)
-  local S,T=G.S,C.enemy[e.k] local al=e.k=='spirit' and not e.big and not E.seen(S) and not nt.lit[e.c] and .35 or 1
-  if e.st>0 then txt('!',x+8,y-16,'#ffe169',12) end
-  local hop,m,fl=round(abs(sin(t*7+e.id))*2),e.big and not T.boss and 1.7 or e.gold and 1.25 or 1,T.fl and 7 or 0
-  rect(round(x-6*m),round(y+6),round(12*m),3,'#000000',.27*al)
-  if e.gold then A.light(x,y-4,15,'#ffd23c',.8) end
-  lg.setColor(1,1,1,al) A.put(e.k..((f+e.id)%2==1 and '/1' or ''),x,y+8-hop-fl,m)
-  lg.setColor(1,1,1) if e.gold and f==1 then A.at('m_star',x+6,y-20) end if e.loot then A.put(e.loot[1],x,y-10,.8) end
-  if e.hp<e.mx then bar(x,y+(T.boss and 12 or 10),e.hp/e.mx,T.boss and 30 or e.big and 22 or 12,'#ff5a4d') end
+local WORK={lumber='u_wood',farm='u_farmer'}
+local function drawPiece(o,i,x,y,t,nt)
+  local S,N=G.S,G.N local u=E.isU(o.k) local off=not nt.live[i] or (o.off or 0)>0 local al=nt.lit[i] and 1 or .6
+  if u then drawUnit(o,i,x,y,t,al) else
+    local k=o.k..((o.br or '')~='' and '@'..o.br or '') lg.setColor(0,0,0,.2*al) lg.ellipse('fill',x+2,y+12,26,8) lg.setColor(1,1,1,al) A.put(k,x,y+15)
+    if o.k~='beacon' and o.k~='wall' then local s=G.time-(shotAt[i] or -9) if o.k=='cannon' and s<.2 then lg.setColor(1,.95,.7,.6) A.put(k,x,y+15) end end
+    if o.k=='beacon' and off then for q=0,2 do local p=(t*.4+q/3)%1 lg.setColor(1,1,1,.7*(1-p)) A.put('x_smoke'..min(3,floor(p*4)),x+sin(t+q*2)*4,y-24-p*26,.7) end elseif nt.lit[i] then flames(k,x,y+15,t) end
+    if WORK[o.k] and not N and nt.lit[i] then for q=0,1 do local p=sin(t*.6+q*2.6+i) local wx=x+p*22 lg.setColor(1,1,1) A.man(WORK[o.k]..'#'..floor(t*5+q)%2,wx,y+19+q*2,cos(t*.6+q*2.6+i)<0) end end
+  end
 end
-local function drawPiece(o,i,x,y,t,f,nt)
-  local S,N=G.S,G.N local u,off=E.isU(o.k),not nt.live[i] or (o.off or 0)>0
-  local T=o.k=='hero' and E.heroT(S) or u and (o.pr or 0) or E.tier(o.lv) local al=nt.lit[i] and 1 or .55
-  if u then rect(x-8,y+7,16,3,'#000000',.2) end
-  if o.k=='hero' then ring(x,y+8,10,4,f==1 and '#ffd23f' or '#fff3a6') end
-  if T>1 then lg.setBlendMode('add') A.light(x,y,20,'#ffdc78',.35) lg.setBlendMode('alpha') end
-  local id=o.k=='hero' and A.faceId(S.hero.id,T,S.hero.br) or o.k..((o.br or '')~='' and '@'..o.br or '')..(o.k=='beacon' and off and '!off' or '')
-  local hop=u and (N and (o.cd or 0)>.75 and 2 or floor(t*2+i*.37)%2) or 0
-  lg.setColor(1,1,1,al) A.put(id..(f==1 and '/1' or ''),x,y+9-hop) lg.setColor(1,1,1)
-  local lv=o.k=='hero' and 0 or u and E.ulv(o)-1 or (o.lv or 1)-1
-  for q=0,lv-1 do A.at(T>0 and 'm_dot1' or 'm_dot0',x-lv*2+q*4,y+9) end
-  if (o.pr or 0)>1 then A.at('m_star',x-14,y-14) end
-  if G.phase=='day' and (E.canUp(S,i) or E.canPro(S,i) or o.k=='hero' and E.heroPend(S)) then A.at('m_up',x+4,y-15) end
-  if o.ch then A.at('m_star',x+6,y-16) end if N and N.buff>0 and u then ring(x,y+8,9,3,'#ff5a4d',2) end
-  local mx=E.hpOf(S,o) if o.hp<mx-.5 then bar(x,y+12,o.hp/mx,16) end
+local function badge(o,i,x,y) -- 병력 숫자와 단
+  local S=G.S local u=E.isU(o.k) if u then
+    local n,m=E.menNow(S,o),E.men(S,o) local s=tostring(n) local w=#s*7+8 rect(x-w/2,y+15,w,12,A.INK,.85) txt(s,x+1,y+21,n<m*.5 and '#ff8a5c' or o.sz and o.sz>0 and '#ffe169' or '#ffffff')
+    for q=1,o.pr or 0 do lg.setColor(1,1,1) A.at('m_star',x+w/2-5+q*9,y+16) end
+    if n<m then rect(x-w/2,y+27,w,2,'#5b4a68') rect(x-w/2,y+27,round(w*n/m),2,n>m*.5 and '#7be05f' or '#ffb52e') end
+  else local lv,mx=(o.lv or 1)-1,E.hpOf(S,o) for q=0,lv-1 do lg.setColor(1,1,1) A.put(E.tier(o.lv)>0 and 'm_dot1' or 'm_dot0',x-lv*4+q*8+4,y+22,2) end if o.hp<mx-.5 then bar(x,y+21,o.hp/mx,34) end end
+  if G.phase=='day' and (E.canUp(S,i) or E.canPro(S,i) or o.k=='hero' and E.heroPend(S)) then lg.setColor(1,1,1) A.put('m_up',x+18,y-10+round(sin(G.time*4)*2),.8) end
+  if o.ch then lg.setColor(1,1,1) A.at('m_star',x+12,y-32) end
 end
--- 놓을 수 있는 칸, 합칠 수 있는 병사, 고른 칸의 사거리
+local function epos(e) local a,b=XY(e.c) if e.nx>0 then local c,d=XY(e.nx) return a+(c-a)*e.p,b+(d-b)*e.p,c-a,d-b end return a,b end
+local function drawEnemy(e,x,y,t,nt,few)
+  local S,T=G.S,C.enemy[e.k] local al=e.k=='spirit' and not e.big and not E.seen(S) and not nt.lit[e.c] and .4 or 1
+  local base=T.boss and 12 or e.big and 6 or few and 6 or 9 local n=max(1,ceil(base*e.hp/e.mx)) local ty=T.boss and (T.ty or 'spirit') or e.k local L=form('mob',base,0)
+  local dx=0 if e.nx>0 then dx=XY(e.nx)-XY(e.c) bdir[e.id]=dx elseif e.g>0 then local a,b=XY(e.g) dx=a-x bdir[e.id]=dx x,y=x+(a-x)*.24,y+(b-y)*.24 else dx=bdir[e.id] or 0 end
+  if T.fl or ty=='fly' then y=y-10 end local flip=dx<0 local frozen=G.N.stun>0 or e.st>0
+  if e.gold then EM[#EM+1]=function() lg.setBlendMode('add') A.light(x,y-4,26,'#ffd23c',.5) lg.setBlendMode('alpha') end lamp(x,y,30,'#ffd23c',.8) end
+  losses('e'..e.id,n,x,y,L) if al==1 then lamp(x,y-2,e.big and 52 or 34,'#ffb0d0',.62) else lamp(x,y,26,'#a0c0ff',.25) end -- 어둠 속에서도 윤곽은 보이게
+  for k=1,n do local p=L[(k*5-1)%#L+1] local j=k*11+e.id local tt=frozen and 0 or t local hop=round(abs(sin(tt*(e.k=='fast' and 11 or 7)+j))*(ty=='fly' and 5 or 3)) local wx=x+p[1]*(T.boss and 1.5 or 1)+sin(tt*1.3+j)*2 local wy=y+p[2]*(T.boss and 1.5 or 1)+4
+    lg.setColor(0,0,0,.25*al) lg.rectangle('fill',floor(wx-5),floor(wy+(ty=='fly' and 9 or -1)),10,2) if e.gold then lg.setColor(1,.85,.35,al) elseif frozen then lg.setColor(.6,.8,1,al) else lg.setColor(1,1,1,al) end
+    A.man('e_'..ty..'#'..(frozen and 0 or e.cd>.65 and e.g+0>=0 and e.nx==0 and 2 or floor(tt*7+j)%2),wx,wy-hop,flip) end
+  if T.boss or e.big then lg.setColor(0,0,0,.3) lg.ellipse('fill',x,y+8,T.boss and 38 or 20,T.boss and 12 or 7) lg.setColor(1,1,1,al) if e.sl>0 then lg.setColor(.7,.9,1,al) end local s=T.boss and 1 or .85 A.man(e.k..(floor(t*3+e.id)%2==1 and '/1' or ''),x,y+10-round(abs(sin(t*3+e.id))*(T.boss and 5 or 3)),dx>0 and T.boss,s) if T.boss then lamp(x,y-30,70,'#c060ff',.35) end end
+  if e.loot then lg.setColor(1,1,1) A.put(e.loot[1],x,y-26,.7) end if frozen then EM[#EM+1]=function() txt('!',x+12,y-26,'#ffe169',24) end end
+  if e.hp<e.mx or T.boss or e.big then EM[#EM+1]=function() bar(x,y+(T.boss and 18 or 13),e.hp/e.mx,T.boss and 64 or e.big and 38 or 24,'#ff5a4d') end end
+end
 local function marks(f,nt)
-  local S,merge=G.S,G.moving and G.merging if G.phase~='day' then return end
-  local k=G.tool
-  if merge then
-    for i=1,#E.cells do local x,y=XY(i) if E.canAbsorb(S,G.moving,i) then A.cell(x,y,'#ffe169',.6+f*.2) A.edge(x,y,'#38b56b') elseif i~=G.moving then A.cell(x,y,'#2b2560',.5) end end
-  elseif k or G.moving then
-    for i=1,#E.cells do
+  local S,merge=G.S,G.moving and G.merging if G.phase~='day' then return end local k=G.tool
+  if merge then for i=1,N91 do local x,y=XY(i) if E.canAbsorb(S,G.moving,i) then A.cell(x,y,'#ffe169',.5+f*.2) A.edge(x,y,'#38b56b') elseif i~=G.moving then A.cell(x,y,'#2b2560',.5) end end
+  elseif k or G.moving then for i=1,N91 do
       local ok if G.moving then ok=E.canMove(S,G.moving,i) else ok=E.can(S,k,i,nt) end
-      if ok then local x,y=XY(i) A.cell(x,y,'#fffbe0',.45+f*.1) A.edge(x,y,'#ff7a4d')
-        if not G.moving then
-          if C.build[k] and C.build[k].out then txt('+'..E.round(E.yieldAt(S,k,i,nt)),x,y,'#ffffff')
-          elseif k=='beacon' then local n=0 for j=1,#E.cells do if E.D[i][j]<=C.light and not nt.lit[j] then n=n+1 end end txt('+'..n,x,y,'#ffe169') end end end end
-  end
-  if G.sel and not merge then
-    local o,x,y=S.occ[G.sel],XY(G.sel)
-    if o and (E.isU(o.k) or o.k=='cannon' or E.gun(S,o)>0) then local r=E.range(S,o,G.sel) for i=1,#E.cells do if E.D[G.sel][i]<=r and i~=G.sel then local a,b=XY(i) A.cell(a,b,'#ffffff',.28) end end end
-    A.edge(x,y,'#ffffff')
-  end
+      if ok then local x,y=XY(i) A.cell(x,y,'#fffbe0',.42+f*.12) A.edge(x,y,'#ff7a4d')
+        if not G.moving then if C.build[k] and C.build[k].out then txt('+'..E.round(E.yieldAt(S,k,i,nt)),x,y,'#ffffff')
+          elseif k=='beacon' then local n=0 for j=1,N91 do if E.D[i][j]<=C.light and not nt.lit[j] then n=n+1 end end txt('+'..n,x,y,'#ffe169') end end end end end
+  if G.sel and not merge then local o,x,y=S.occ[G.sel],XY(G.sel)
+    if o and (E.isU(o.k) or o.k=='cannon' or E.gun(S,o)>0) then local r=E.range(S,o,G.sel) for i=1,N91 do if E.D[G.sel][i]<=r and i~=G.sel then local a,b=XY(i) A.cell(a,b,'#ffffff',.24) end end end A.edge(x,y,'#ffffff') end
 end
+-- 장마다 다른 날씨
+local WX={{'#ffffff',30,9,1.5},{'#a6d06a',26,16,2},{'#e8d8a0',60,6,1},{'#cfe6ff',-40,190,1},{'#ffb8d2',24,14,2},{'#c9b0ff',-10,-14,1}}
+local function weather(t) local c=WX[G.S.ch] for j=1,G.S.ch==4 and 46 or 26 do local x,y=(rn(j*7)*B.W+t*c[2]*(.6+rn(j)))%B.W,(rn(j*11)*B.H+t*c[3]*(.6+rn(j*5)))%B.H
+  if G.S.ch==4 then rect(x,y,1,9,c[1],.5) elseif G.S.ch==5 then lg.setColor(1,1,1,.9) A.spin('x_petal',x,y+sin(t*2+j)*6,t+j) else dot(x+sin(t*1.4+j)*8,y,2,c[1],.7) end end end
 function B.draw(dt)
-  local S,N,t=G.S,G.N,G.time if not S or not B.lo then return end if not B.base then bake() end
-  local f=floor(t*4)%2 local nt=N and N.net or E.net(S)
-  local night=G.phase=='night' or G.phase=='dusk' G.dark=G.dark+((night and 1 or 0)-G.dark)*min(1,.07*dt*60)
-  lg.push('all') lg.reset() lg.setCanvas(B.lo) lg.clear(0,0,0,0)
-  if G.shake>.4 then lg.translate(round((math.random()-.5)*G.shake*.6),round((math.random()-.5)*G.shake*.6)) G.shake=G.shake*.86^(dt*60) end
+  local S,N,t=G.S,G.N,G.time if not S or not B.lo then return end if not B.base then bake() end LQ,EM={},{}
+  if not N then shown={} end if B.hist~=S.day then B.hist=S.day facing={} end
+  local f=floor(t*4)%2 local nt=N and N.net or E.net(S) local night=G.phase=='night' or G.phase=='dusk'
+  G.dark=G.dark+((night and 1 or 0)-G.dark)*min(1,.05*dt*60) flash=max(0,flash-dt*3) local dk=G.dark
+  lg.push('all') lg.reset() lg.setCanvas(B.lo) lg.clear(A.hex(G.phase=='day' and '#8ecdf0' or '#8ecdf0'))
+  for j=0,13 do lg.setColor(1,1,1,.55) A.put('x_cloud',(rn(j*3)*B.W+t*(4+rn(j)*7))%(B.W+90)-45,rn(j*5+1)*B.H,j%3==0 and 2 or 1) end -- 구름바다 위에 뜬 땅
+  if G.shake>.4 then lg.translate(round((math.random()-.5)*G.shake),round((math.random()-.5)*G.shake)) G.shake=G.shake*.86^(dt*60) end
   lg.setColor(1,1,1) lg.setBlendMode('alpha','premultiplied') lg.draw(B.base) lg.setBlendMode('alpha')
-  for i=1,#E.cells do local x,y=XY(i) if nt.lit[i] then A.cell(x,y,'#3a1f5c',G.dark*.12) else A.cell(x,y,'#2b2560',.3+G.dark*.34) end end
-  if G.dark>.02 then lg.setBlendMode('add') for b in pairs(nt.live) do local x,y=XY(b) A.light(x,y,38+(E.lightOf(S,b)-2)*20+f,'#ff9a46',.38*G.dark) end lg.setBlendMode('alpha') end
-  for _,l in ipairs(nt.links) do -- 봉수망: 작은 불씨가 줄지어 흐른다
-    local on=nt.live[l[1]] and nt.live[l[2]] local x,y=XY(l[1]) local u,v=XY(l[2]) local n=round(math.sqrt((u-x)^2+(v-y)^2)/6)
-    for i=1,n-1 do local p=(i+(on and t*1.5%1 or 0))/n local a,b=round(x+(u-x)*p),round(y+(v-y)*p)+3 rect(a-1,b,4,3,A.INK) rect(a,b,2,2,on and (i%2==1 and '#ffd23f' or '#ff8a2b') or '#8c84a0') end
-  end
+  lg.setColor(1,1,1,.8) for _,i in ipairs(SEA) do local x,y=XY(i) A.put('g_sea'..floor(t*1.5+i)%3,x,y) end
+  for i=1,N91 do if not nt.lit[i] then local x,y=XY(i) A.cell(x,y,'#2b2560',.34) for q=0,1 do lg.setColor(.42,.38,.66,.34) A.put('x_cloud',x+sin(t*.4+i+q*3)*9,y+q*16-4,.8) end end end
+  for i=1,N91 do if nt.lit[i] then for _,j in ipairs(E.NB[i]) do if not nt.lit[j] and S.terr[i]~='sea' then local x,y=XY(i) A.edge(x,y,'#ffd98a',.12) end end end end
   marks(f,nt)
-  local L,hx,hy={},XY(E.HQ) -- 위에서 아래로 겹쳐 그린다
-  L[1]={hy,function() lg.setColor(1,1,1) A.put('hq'..(S.hqBr~='' and '@'..S.hqBr or '')..(f==1 and '/1' or ''),hx,hy+10) if G.phase=='day' and E.canUp(S,E.HQ) then A.at('m_up',hx+11,hy-14) end if S.hq<E.hqMax(S) then bar(hx,hy+13,S.hq/E.hqMax(S),24) end end}
-  for i=1,#E.cells do local o=S.occ[i] if o then local x,y=XY(i) L[#L+1]={y,function() drawPiece(o,i,x,y,t,f,nt) end} end end
-  if N then for _,e in ipairs(N.en) do local x,y=epos(e) L[#L+1]={y,function() drawEnemy(e,x,y,t,f,nt) end} end end
+  for _,l in ipairs(nt.links) do local on=nt.live[l[1]] and nt.live[l[2]] local x,y=XY(l[1]) local u,v=XY(l[2]) local n=round(sqrt((u-x)^2+(v-y)^2)/11)
+    for i=1,n-1 do local p=(i+(on and t*1.4%1 or 0))/n local a,b=round(x+(u-x)*p),round(y+(v-y)*p)+8 rect(a-2,b-1,6,5,A.INK,.7) rect(a-1,b,4,3,on and (i%2==1 and '#ffd23f' or '#ff8f2b') or '#8c84a0') if on and i%3==0 then lamp(a,b,12,'#ffb060',.5) end end end
+  local now=t for q=#B.stuck,1,-1 do local s=B.stuck[q] if s[3]<now then table.remove(B.stuck,q) else lg.setColor(1,1,1,min(1,(s[3]-now)*3)) A.spin('x_stuck',s[1],s[2],s[4]*.8-.4) end end
+  local L,hx,hy={},XY(E.HQ)
+  L[1]={hy,function() local k='hq'..(S.hqBr~='' and '@'..S.hqBr or '') lg.setColor(0,0,0,.22) lg.ellipse('fill',hx,hy+15,32,9) lg.setColor(1,1,1) A.put(k,hx,hy+19) flames(k,hx,hy+19,t) end}
+  local few=N and #N.en>16
+  for i=1,N91 do local o=S.occ[i] if o then local x,y=XY(i) L[#L+1]={y,function() drawPiece(o,i,x,y,t,nt) end} end end
+  if N then for _,e in ipairs(N.en) do local x,y=epos(e) L[#L+1]={y,function() drawEnemy(e,x,y,t,nt,few) end}
+    if C.enemy[e.k].boss and not N.ann then N.ann=true G.banner={t=t,k=e.k,a=C.enemy[e.k].n,b='우두머리가 나타났다'} G.shake=14 X.play'drum' end end end
   E.sort(L,function(a,b) return a[1]<b[1] end) for _,l in ipairs(L) do l[2]() end
-  if G.phase=='day' and G.moving and G.merging then
-    for i=1,#E.cells do if E.canAbsorb(S,G.moving,i) then local x,y=XY(i) txt(E.ulv(S.occ[i])..'→'..E.ulv(E.merged(S.occ[G.moving],S.occ[i]))..'단',x,y-17,'#ffe169') end end
-    local x,y=XY(G.moving) A.edge(x,y,'#ff5a4d')
-  end
-  lg.setColor(1,1,1) for _,s in ipairs(S.plans[S.day].sides) do local a,r=s*pi/3,116+f*2 A.put('arrow'..s,max(13,min(B.W-13,ox+cos(a)*r)),oy+sin(a)*r) end
-  local kept={} for _,q in ipairs(G.fx) do q.l=q.l-q.v*dt*60 if q.l>0 then kept[#kept+1]=q local fn=(FX[q.t] or blast) fn(q,1-q.l) end end G.fx=kept
-  if G.dark>.4 then for b in pairs(nt.live) do local x,y=XY(b) for j=0,1 do local p=(t*.35+j/2+b*.17)%1 dot(x+sin(t*2+j*3+b)*6*p,y-14-p*22,1,'#ffd98a',(1-p)*G.dark) end end end
-  if N and N.combo>=5 then local s=N.combo..'연참' txt(s,B.W-#s*3-10,32,N.combo>=20 and '#ff8a5c' or N.combo>=10 and '#ffe169' or '#ffffff',24) end
-  lg.pop() lg.setColor(1,1,1) lg.setBlendMode('alpha','premultiplied') lg.draw(B.lo,B.x,B.y,0,B.K,B.K) lg.setBlendMode('alpha')
+  if dk>.02 or S.ch==6 then -- 밤: 불빛이 닿는 곳만 드러난다
+    lg.setCanvas(B.lm) lg.origin() local fl=flash*.7 lg.clear(1-dk*(.64-fl),1-dk*(.66-fl),1-dk*(.34-fl*.6),1)
+    if dk>.02 then lg.setBlendMode('add') for i=1,N91 do if nt.lit[i] then local x,y=XY(i) light(x,y,46,'#b08a68',.2*dk) end end
+      for b in pairs(nt.live) do local x,y=XY(b) light(x,y,96+(E.lightOf(S,b)-2)*42+f*2,'#ffa860',.5*dk) end for _,l in ipairs(LQ) do light(l[1],l[2],l[3],l[4],l[5]*dk) end
+      for _,q in ipairs(G.fx) do if q.t=='toss' or q.t=='bolt' then light(q.x,q.y,130,'#ffc080',q.l*dk) elseif q.t=='shot' and (q.k=='fire' or q.k=='ball' or q.k=='rocket') then local p=1-q.l light(q.x+(q.u-q.x)*p,q.y+(q.w-q.y)*p,44,'#ffb060',.8*dk) end end end
+    lg.setBlendMode('alpha') lg.setCanvas(B.lo) lg.setColor(1,1,1) lg.setBlendMode('multiply','premultiplied') lg.draw(B.lm,0,0,0,4,4) lg.setBlendMode('alpha') end
+  for _,e in ipairs(EM) do e() end
+  weather(t)
+  local kept={} for _,q in ipairs(G.fx) do q.l=q.l-q.v*dt*60*(N and G.speed>1 and 1.4 or 1) if q.l>0 then kept[#kept+1]=q local fn=(FX[q.t] or blast) fn(q,1-q.l) end end G.fx=kept
+  for i=1,N91 do local o=S.occ[i] if o then local x,y=XY(i) badge(o,i,x,y) end end
+  if G.phase=='day' and E.canUp(S,E.HQ) then lg.setColor(1,1,1) A.put('m_up',hx+26,hy-20,.8) end if S.hq<E.hqMax(S) then bar(hx,hy+26,S.hq/E.hqMax(S),48) end
+  if G.phase=='day' and G.moving and G.merging then for i=1,N91 do if E.canAbsorb(S,G.moving,i) then local x,y=XY(i) txt(E.men(S,S.occ[i])..'→'..E.men(S,E.merged(S.occ[G.moving],S.occ[i]))..'명',x,y-30,'#ffe169') end end local x,y=XY(G.moving) A.edge(x,y,'#ff5a4d') end
+  lg.setColor(1,1,1) for _,s in ipairs(S.plans[S.day].sides) do local a,r=s*pi/3,226+sin(t*4)*4 A.put('arrow'..s,max(26,min(B.W-26,ox+cos(a)*r)),max(26,min(B.H-26,oy+sin(a)*r))) end
+  if N and N.combo>=5 then txt(N.combo..'연참',B.W-46,B.H*.2,N.combo>=20 and '#ff8a5c' or N.combo>=10 and '#ffe169' or '#ffffff',24) end
+  lg.pop() lg.setColor(1,1,1) lg.setScissor(B.x,B.y,B.w,B.h) lg.setBlendMode('alpha','premultiplied') local z=B.K*cam.z
+  lg.draw(B.lo,floor(B.x+B.w/2+cam.x-B.W*z/2),floor(B.y+B.h/2+cam.y-B.H*z/2),0,z,z) lg.setBlendMode('alpha') lg.setScissor()
 end
 -- 누른 자리(실제 화소)의 칸 번호
-function B.pick(px,py)
-  local x,y,b,bd=(px-B.x)/B.K,(py-B.y)/B.K,nil,15
-  for i=1,#E.cells do local a,c=XY(i) local d=math.sqrt((a-x)^2+(c-y)^2) if d<bd then bd=d b=i end end return b
-end
+function B.pick(px,py) local z=B.K*cam.z local x,y,b,bd=(px-(B.x+B.w/2+cam.x-B.W*z/2))/z,(py-(B.y+B.h/2+cam.y-B.H*z/2))/z,nil,30
+  for i=1,N91 do local a,c=XY(i) local d=sqrt((a-x)^2+(c-y)^2) if d<bd then bd=d b=i end end return b end
 return B

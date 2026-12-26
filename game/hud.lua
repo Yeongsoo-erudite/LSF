@@ -33,12 +33,21 @@ local function float(x,y,w,h,ic,lines,fn,o) o=o or {}
     local yy=iy+30 for _,l in ipairs(lines) do yy=yy+U.text(l,a,yy,ww,{f='s',a='c',c=ink,al=al})-3 end end
   U.button(x,y,w,h,'',fn,o)
 end
+-- 아군과 요괴의 머릿수를 겨루는 막대
+local function force(x,y,w)
+  local S,N=G.S,G.N local a,b=E.army(S),0
+  if N then for _,e in ipairs(N.en) do b=b+math.max(1,math.ceil(E.horde(S,e)*e.hp/e.mx)) end for _,e in ipairs(N.sp) do b=b+E.horde(S,e) end else for _,e in ipairs(E.waves(S)) do b=b+E.horde(S,e) end end
+  U.box(x,y,w,10,'#7b3f9e',nil,2) U.rect(x,y,math.floor(w*a/math.max(1,a+b)),10,'#38a596') U.rect(x+math.floor(w*a/math.max(1,a+b))-1,y-2,3,14,'#fff6df')
+  U.rect(x-2,y+13,w+4,17,'#2b1b2e',.7) U.text('아군 '..a,x+3,y+13,w/2,{f='s',c='#a8f0dc'}) U.text('요괴 '..b,x,y+13,w-3,{f='s',a='r',c='#e6c4ff'})
+end
 local function floats(x,y,w,h)
   local S=G.S
+  U.button(x+w-74,y+(G.phase=='night' and 62 or 74),66,30,require'game.board'.cam.z>1.05 and '전체 보기' or '크게 보기',require'game.board'.look,{f='s'})
   if G.phase=='night' then
-    U.box(x+9,y+7,w-18,10,U.th.card2,nil,2) U.rect(x+9,y+7,(w-18)*math.min(1,S.gx/E.lvNeed(S)),10,'#4fd0c0') U.text('혼 '..S.gx..'/'..E.lvNeed(S),x+12,y+20,100,{f='s'}) return
+    U.box(x+9,y+7,w-18,10,U.th.card2,nil,2) U.rect(x+9,y+7,(w-18)*math.min(1,S.gx/E.lvNeed(S)),10,'#4fd0c0') U.text('혼 '..S.gx..'/'..E.lvNeed(S),x+12,y+20,100,{f='s'}) force(x+80,y+26,w-160) return
   end
   if G.phase~='day' then return end
+  force(x+98,y+12,w-196)
   local c0=E.spinCost(S)
   if not G.lock'luck' then float(x+8,y+8,78,56,'wild',{'놀이판 '..(S.fest>0 and '잔치!' or S.spins>=E.perDay(S) and '내일' or c0>0 and c0..'냥' or '무료')},function() P.desel() if S.sl then E.finishSpin(S) end G.mod={'board'} end,{on=c0==0 or S.fest>0}) end
   float(x+w-86,y+8,78,56,'auto',{'알아서 배치'},P.auto,{off=S.cmd<1})
@@ -70,12 +79,13 @@ local function selected()
     add{'성장',function() G.ov='hero' end,{sub=S.hero.pt>0 and S.hero.pt..'점' or nil}} if S.hero.free then mv[3]={sub='무료'} end add(mv)
     return '<b>'..G.heroName(S.hero.id)..'</b> '..G.nameOf(S.hero.id,S.hero.br)..' '..S.hero.lv..'단. '..G.statLine(i)..'. '..(pd and '<b>새 직업을 고를 수 있습니다!</b>' or G.textOf(S.hero.id,S.hero.br)),a end
   if E.isU(o.k) then
-    local l,p=E.ulv(o),o.pr or 0 local x='<b>'..G.nameOf(o.k,o.br)..'</b> '..l..'단. '..G.statLine(i)..'. '
+    local l,p=E.ulv(o),o.pr or 0 local x='<b>'..G.nameOf(o.k,o.br)..'</b> '..l..'단, <b>'..E.men(S,o)..'명</b>. '..G.statLine(i)..'. '
     if p>1 then x=x..G.textOf(o.k,o.br)..'. 더 오를 곳이 없다.' else
       local n={} for _,b in ipairs(E.branches(S,i)) do n[#n+1]='<b>'..G.nameOf(o.k,b)..'</b>' end
       x=x..(l>=C.promoteLv[p+1] and '지금' or C.promoteLv[p+1]..'단부터')..' 승급: '..table.concat(n,' 또는 ')..'.'
       local ok=E.canPro(S,i) add{'승급',P.promote,{sub='신력 '..C.promoteCost[p+1],go=ok,off=not ok}} end
     if S.nodes.s2 then add{'부적',P.charm,{sub='신력 '..C.charm,off=o.ch or S.sp<C.charm}} end
+    local gc=E.growCost(o) if gc then add{'증원',P.grow,{sub='군량 '..gc..', +'..C.grow.men..'명',go=S.food>=gc and not E.canPro(S,i),off=S.food<gc}} end
     add(mv) add{'합치기',P.absorb,{off=E.count(S,o.k)<2}} add{'해산',P.raze} return x,a end
   add(upBtn(i)) add(mv) add{'철거',P.raze} return nextInfo(i),a
 end
@@ -108,6 +118,7 @@ local function dayPanel(f)
   local t={{'되돌리기',P.undo,{off=#G.undo<1,wt=1,f='s'}}} if S.day>1 then t[2]={'어제로 ('..S.rew..')',P.rewind,{off=S.rew<1 or not G.hist[S.day-1],wt=1,f='s'}} end
   t[#t+1]={'해 질 녘 (명령 '..S.cmd..')',P.dusk,{go=true,wt=1.9}} f:row(t,46)
 end
+
 local function duskPanel(f)
   local S=G.S local p=S.plans[S.day]
   info('오늘 밤 올릴 불을 고르세요. '..C.enemy[p.main].n..' 중심으로 '..#E.waves(S)..'마리가 옵니다.'..(S.hungry and ' <b>군량이 떨어져 부대 공격력이 절반입니다.</b>' or ''),f.x,f.y,f.w) f:gap(48)
@@ -134,6 +145,9 @@ end
 function H.draw()
   local m=H.m U.hit(m[1],m[2],m[3],m[4],function(x,y) P.cell(require'game.board'.pick(x*U.u,y*U.u)) end)
   local side=math.max(0,(m[3]-620)/2) floats(m[1]+side,m[2],m[3]-side*2,m[4]) top(H.t[1],H.t[2],H.t[3])
+  local b=G.banner if b then local t=G.time-b.t if t>2.4 then G.banner=nil else -- 밤의 시작과 우두머리 등장
+    local e=math.min(1,t*4)*math.min(1,(2.4-t)*4) local by=m[2]+m[4]*.42 U.rect(m[1],by-34*e,m[3],68*e,'#1a0f2c',.86) U.rect(m[1],by-34*e-3,m[3],3,'#ffc83d') U.rect(m[1],by+34*e,m[3],3,'#ffc83d')
+    if e>.9 then local s=math.floor((1-math.min(1,t*2))*60) A.icon(b.k,m[1]+m[3]/2-140-s,by-30,60) U.text(b.a,m[1]+m[3]/2-64+s,by-29,260,{f='h',c='#fff6df'}) U.text(b.b,m[1]+m[3]/2-64+s,by+4,260,{c='#ffc83d'}) end end end
   local f=U.flow(H.p[1],H.p[2],H.p[3])
   if G.phase=='day' then dayPanel(f) elseif G.phase=='dusk' then duskPanel(f) elseif G.phase=='night' and G.N then nightPanel(f) end
 end
