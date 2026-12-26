@@ -37,6 +37,7 @@ addEventListener('error',e=>say('게임을 켜지 못했습니다.\n새로고침
 for(const e of['gesturestart','contextmenu'])document.addEventListener(e,x=>x.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});addEventListener('pagehide',sync);
 async function boot(){
+  const g=document.createElement('canvas');if(!(g.getContext('webgl2')||g.getContext('webgl')))return say('이 브라우저에서는 그림을 그릴 수 없습니다(WebGL 꺼짐).\n다른 브라우저로 열어 보세요.');
   const r=await fetch('game.love');if(!r.ok)throw Error('게임 파일을 받지 못했습니다');const n=+r.headers.get('content-length')||0,parts=[];let got=0;
   if(r.body){const rd=r.body.getReader();for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(n)say('마지막 봉화를 불러오는 중 '+Math.min(99,Math.round(100*got/n))+'%')}}else parts.push(new Uint8Array(await r.arrayBuffer()));
   const love=new Uint8Array(await new Blob(parts).arrayBuffer());say('엔진을 켜는 중');Module.arguments=['./game.love'];Module.preRun=[()=>Module.FS_createDataFile('/','game.love',love,true,true,true)];
