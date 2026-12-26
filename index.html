@@ -10,7 +10,7 @@
 html,body{margin:0;height:100%;background:#2b2560;color:#fff6df;overflow:hidden;overscroll-behavior:none;font:16px/1.6 -apple-system,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #canvas{position:fixed;left:0;top:0;width:100vw!important;height:100vh!important;height:100dvh!important;touch-action:none;outline:0;display:block}
 #msg{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#2b2560;white-space:pre-line}
-#ask{position:fixed;inset:0;background:#14102eee;display:grid;align-content:start;gap:12px;padding:12vh 20px}#ask[hidden],#msg[hidden]{display:none}
+#ask{position:fixed;inset:0;background:#14102eee;display:grid;align-content:start;gap:12px;padding:12vh 20px}#pic{position:fixed;inset:0;background:#14102e;display:grid;justify-items:center;align-content:start;gap:10px;padding:14px 20px;overflow:auto;z-index:3}#pic img{max-width:100%;max-height:70dvh;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}#pic p{margin:0;font-size:14px}#pic button{font:inherit;font-weight:700;width:min(100%,420px);min-height:46px;border:0;background:#f0564a;color:#fff}#pic #pno{background:#453b86}#pic[hidden],#ask[hidden],#msg[hidden]{display:none}
 #ask textarea{font:16px/1.5 sans-serif;padding:12px;height:120px;border:3px solid #ffc83d;border-radius:0;background:#fff6df;color:#3b2540;-webkit-user-select:text;user-select:text}
 #ask button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:0;background:#f0564a;color:#fff}#ask #no{background:#453b86}
 </style>
@@ -19,6 +19,7 @@ html,body{margin:0;height:100%;background:#2b2560;color:#fff6df;overflow:hidden;
 <!-- LÖVE 엔진을 띄우는 껍데기. 게임은 모두 game.love 안의 Lua다 -->
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="msg">마지막 봉화를 불러오는 중</div>
+<div id="pic" hidden><img alt="장계"><p>그림을 길게 눌러 사진에 저장할 수 있습니다.</p><button id="share">공유하기</button><button id="pno">닫기</button></div>
 <div id="ask" hidden><div id="t"></div><textarea id="v"></textarea><button id="ok"></button><button id="no">닫기</button></div>
 <audio id="un" playsinline preload="auto"></audio>
 <script>
@@ -38,13 +39,15 @@ function ask(kind,text){const copy=kind==='copy';$('t').textContent={name:'새 �
 let voiced=false;const SY=window.speechSynthesis;
 function say2(t){if(!SY)return;SY.cancel();if(!t)return;const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=.92;u.pitch=.9;const v=SY.getVoices().filter(v=>/^ko/i.test(v.lang));if(v.length)u.voice=v.find(x=>/premium|enhanced|향상/i.test(x.name+x.voiceURI))||v[0];last2=voiced?'':t;SY.speak(u)}
 let last2='';for(const e of['touchend','click'])addEventListener(e,()=>{if(voiced||!SY)return;voiced=true;if(last2)say2(last2);else{const u=new SpeechSynthesisUtterance(' ');u.volume=0;SY.speak(u)}},{capture:true,passive:true});
-function line(s){if(s==='@sync')sync();else if(s.startsWith('@say'))say2(s.slice(5));else if(s.startsWith('@ask ')){const m=s.match(/^@ask (\w+) ?([\s\S]*)$/);ask(m[1],m[2])}else console.log(s)}
+function pic(b){try{pic2(b)}catch(e){console.warn(e);$('pic').hidden=true}}
+function pic2(b){const[w,h]=b.split(' ').map(Number);let raw=FS.readFile(DIR+'pic.bin');if(raw.length===w*h*2){const o=new Uint8Array(w*h*4);for(let i=0;i<w*h;i++){const l=raw[i*2],m=raw[i*2+1];o[i*4]=(m>>4)*17;o[i*4+1]=(m&15)*17;o[i*4+2]=(l>>4)*17;o[i*4+3]=255;if(o[i*4]===238&&o[i*4+1]===238&&o[i*4+2]===204){o[i*4]=246;o[i*4+1]=232;o[i*4+2]=200}}raw=o}FS.unlink(DIR+'pic.bin');const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(raw),w,h),0,0);const u=cv.toDataURL('image/png'),f=new File([Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0))],'janggye.png',{type:'image/png'}),d=$('pic');d.querySelector('img').src=u;d.hidden=false;$('pno').onclick=()=>d.hidden=true;$('share').hidden=!(navigator.canShare&&navigator.canShare({files:[f]}));$('share').onclick=()=>navigator.share({files:[f],title:'마지막 봉화 장계'}).catch(()=>{})}
+function line(s){if(s==='@sync')sync();else if(s.startsWith('@img '))pic(s.slice(5));else if(s.startsWith('@say'))say2(s.slice(5));else if(s.startsWith('@ask ')){const m=s.match(/^@ask (\w+) ?([\s\S]*)$/);ask(m[1],m[2])}else console.log(s)}
 var Module={arguments:['./'],INITIAL_MEMORY:134217728,canvas:$('canvas'),print:line,printErr:s=>console.warn(s),totalDependencies:0,setStatus(){},
   monitorRunDependencies(n){if(!n)say('')},
   // 같은 주소의 옛 웹판 저장이 있고 새 저장이 없으면 옮겨 온다
   preMain(){},onFS(fs){FS=fs;try{const old=localStorage.getItem('lastBeacon.v1');let has=true;try{FS.stat(DIR+'save.json')}catch(e){has=false}if(old&&!has){try{FS.mkdir(DIR.slice(0,-1))}catch(e){}FS.writeFile(DIR+'save.json',old)}}catch(e){}}};
 addEventListener('error',e=>say('게임을 켜지 못했습니다.\n새로고침해 보세요. 계속 안 되면 이 글을 알려 주세요.\n\n'+e.message));
-for(const e of['gesturestart','contextmenu'])document.addEventListener(e,x=>x.preventDefault());
+for(const e of['gesturestart','contextmenu'])document.addEventListener(e,x=>{if(!(x.target.closest&&x.target.closest('#pic,#ask')))x.preventDefault()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sync()});addEventListener('pagehide',sync);
 async function boot(){
   const g=document.createElement('canvas');if(!(g.getContext('webgl2')||g.getContext('webgl')))return say('이 브라우저에서는 그림을 그릴 수 없습니다(WebGL 꺼짐).\n다른 브라우저로 열어 보세요.');

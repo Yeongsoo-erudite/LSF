@@ -222,12 +222,16 @@ local function promote(S,i,br)
   S.sp=S.sp-C.promoteCost[(o.pr or 0)+1]
   o.br=has(bs,br) and br or bs[(i-1+S.day)%2+1] o.pr=(o.pr or 0)+1 o.hp=hpOf(S,o) return true
 end
+-- 부대 이름: 고을 이름을 차례로 붙인다
+local TOWN={'동래','김해','밀양','경주','안동','상주','진주','영천','울산','합천','거창','남해','청도','성주','예천','풍기','고령','의령','함안','창녕','하동','언양','기장','영주'}
+local BAND={archer='활패',spear='창패',monk='승병패'}
+local function christen(S,o) if not C.unit[o.k] or o.nm then return end S.nn=(S.nn or bit.band(S.rs,15))+1 local n=(S.nn-1)%#TOWN+1 o.nm=TOWN[n]..(S.nn>#TOWN+15 and ' 둘째 ' or ' ')..BAND[o.k] end
 local function build(S,k,i)
   if not afford(S,k) or not can(S,k,i) then return false end
   local c,u,b4=cost(S,k),isU(k),floor(net(S).n/C.beaconPerCmd)
   if u then S.food=S.food-c else S.wood=S.wood-c end
   S.cmd=S.cmd-1
-  S.occ[i]={k=k,xp=u and S.nodes.m4 and 3 or 0,lv=1} S.occ[i].hp=hpOf(S,S.occ[i])
+  S.occ[i]={k=k,xp=u and S.nodes.m4 and 3 or 0,lv=1} S.occ[i].hp=hpOf(S,S.occ[i]) if u then christen(S,S.occ[i]) end
   if k=='beacon' and floor(net(S).n/C.beaconPerCmd)>b4 and maxCmd(S)<=C.cmdMax+extra(S) then S.cmd=S.cmd+1 end
   see(S) return true
 end
@@ -342,6 +346,8 @@ local function newRun(meta,seed,hid)
     local c=where(function(i) return D[i][HQ]==3 and can(S,'beacon',i,N) end)
     if #c>0 then local i=pick(S,c) S.occ[i]={k='beacon',xp=0,lv=1} S.occ[i].hp=hpOf(S,S.occ[i]) end
   end
+  -- 지난 판에 잃은 부대가 원귀가 되어 둘째 밤부터 하나씩 나타난다
+  S.ghosts={} for q,f in ipairs(meta.fallen or {}) do if q>6 then break end local g=copy(f) g.day=q+1 S.ghosts[q]=g end
   dawnCmd(S) S.maxLit=litN(S) return S
 end
 
@@ -377,19 +383,21 @@ local function waves(S)
   if n==3 or n==5 then out[#out+1]={k=p.main,s=s[1],big=true} end
   if n==6 then for q,v in ipairs(s) do out[#out+1]={k=TYPES[(n+q-1)%3+1],s=v,big=true} end end
   if n>1 then for q=0,n>5 and 1 or 0 do out[#out+1]={k=TYPES[(n+q)%3+1],s=s[(q+1)%#s+1],gold=true} end end
+  for q,g in ipairs(S.ghosts or {}) do if g.day==n and not g.done then out[#out+1]={k='ghost',s=s[q%#s+1],gh=q} end end
+  for _=1,S.goldx or 0 do out[#out+1]={k=p.main,s=s[1],gold=true} end
   if n==C.days then out[#out+1]={k=CH[S.ch].boss,s=s[1]} end
   return out
 end
 local function startNight(S,sig)
   local w=C.signal[sig].w if S.wood<w then return end
   S.wood=S.wood-w S.sig=sig
-  local N={t=0,en={},sp={},fx={},id=0,ult=1,force=0,buff=0,stun=0,combo=0,best=0,ct=0,zap=1.5,burn=1,pend=0,coin=0,v=0,maps={},over=0,kills=0,lost={},stole=0,tr=0,hqo={k='hq',cd=0,lv=S.hqLv}}
+  local N={t=0,en={},sp={},fx={},id=0,ult=1,force=0,buff=0,stun=0,combo=0,best=0,ct=0,zap=1.5,burn=1,pend=0,coin=0,v=0,maps={},over=0,kills=0,lost={},stole=0,tr=0,fl=S.fl0 or C.flame.start,sg={0,0,0,0,0},dimcd=0,amb=0,hqo={k='hq',cd=0,lv=S.hqLv}}
   local list=waves(S)
   for k,e in ipairs(list) do
     local cs=where(function(i) return D[i][HQ]==R and side(i)==e.s end)
     e.t=(C.enemy[e.k].boss or e.big) and 5 or .6+(k-1)*(C.spawnSec/#list) e.c=pick(S,cs) N.sp[k]=e
   end
-  N.net=net(S) for i=1,#cells do local o=S.occ[i] if o then o.cd,o.off=0,0 end end
+  S.fl0,S.goldx=nil,nil N.net=net(S) for i=1,#cells do local o=S.occ[i] if o then o.cd,o.off=0,0 end end
   return N
 end
 
@@ -402,6 +410,19 @@ local function renet(S,N)
 end
 -- 둘레에 미치는 힘을 칸마다 더해 둔다
 local FK={'aura','ard','heal','tw','slow'}
+-- 곁에 선 부대끼리의 어울림. 궁수는 앞을 막아 줄 이가 있어야 산다
+function E.bond(S,i)
+  local o=S.occ[i] local b={atk=1,def=1,heal=0} if not o or not isU(o.k) then return b end
+  local me,sp,mk,wa=0,0,0,0
+  for _,j in ipairs(NB[i]) do local u=S.occ[j] if u then
+    if u.k=='wall' then wa=wa+1 elseif isU(u.k) then if UO(S,u).melee then me=me+1 end if u.k=='spear' then sp=sp+1 elseif u.k=='monk' then mk=mk+1 end end end end
+  if not UO(S,o).melee then
+    if me+wa>0 then b.atk=1.3 b.n='엄호' b.t='앞을 막아 주는 이가 있어 공격력 +30%'
+    elseif o.k~='hero' then b.atk=.75 b.def=1.6 b.n='홀로 선 궁수' b.t='곁에 창병·승병·목책이 없어 공격력 -25%, 받는 피해 +60%' end
+  elseif o.k=='spear' and sp>0 then b.def=1-.15*min(2,sp) b.n='방진' b.t='곁의 창병 덕에 받는 피해 -'..15*min(2,sp)..'%' end
+  if mk>0 then b.heal=.012*min(2,mk) b.m='곁의 승병이 상처를 돌본다' end
+  return b
+end
 local function fields(S,N)
   if N.fv==N.v and N.fd then return N.fd end
   local f={} for _,k in ipairs(FK) do f[k]=each(0) end
@@ -416,13 +437,20 @@ local function fields(S,N)
     if o.k=='hero' then put(i,M(S,o),{aura=.12*S.hero.sk.c+(S.hero.id=='yunseo' and .25 or 0),heal=S.hero.id=='haeun' and 6 or 0})
     elseif (o.br or '')~='' and (isU(o.k) or N.net.lit[i]) then put(i,M(S,o)) end
   end end
+  f.ba,f.bd=each(1),each(1)
+  for i=1,#cells do local o=S.occ[i] if o and isU(o.k) then local b=E.bond(S,i) f.ba[i],f.bd[i]=b.atk,b.def f.heal[i]=f.heal[i]+b.heal*hpOf(S,o) end end
   N.fv,N.fd=N.v,f return f
 end
 local function strike(S,N,e,a,o,cr)
   if e.hp<=0 then return end
-  e.hp=e.hp-a insert(N.fx,{t='dmg',a=e.c,nx=e.nx,p=e.p,n=round(a),cr=cr})
+  if e.k=='bulg' and e.ph and (e.melt or 0)<=N.t then a=a*.35 end
+  if N.sg[4]>0 and N.net.lit[e.c] then a=a*1.25 end
+  e.hp=e.hp-a if C.enemy[e.k].boss and not e.ph and e.hp<e.mx/2 and e.hp>0 then E.phase(S,N,e) end insert(N.fx,{t='dmg',a=e.c,nx=e.nx,p=e.p,n=round(a),cr=cr})
   if e.hp>0 then return end
   N.kills=N.kills+1 S.kills=S.kills+1
+  local hd=E.horde(S,e) S.heads=(S.heads or 0)+hd N.heads=(N.heads or 0)+hd
+  if o then o.kl=(o.kl or 0)+hd end
+  if e.gh then S.ghosts[e.gh].done=true S.back=S.back or {} insert(S.back,e.gh) end
   if o and C.unit[o.k] then o.xp=(o.xp or 0)+(S.nodes.m3 and 2 or 1) end
   if e.loot then S[e.loot[1]]=S[e.loot[1]]+e.loot[2] end
   N.combo=N.combo+1 N.ct=N.t N.best=max(N.best,N.combo)
@@ -437,7 +465,7 @@ end
 local function hurt(S,N,i,d,who)
   local sg=C.signal[2]
   if S.sig==2 then d=d*((who.k=='fly' or who.k=='fast') and sg.def2 or sg.def) end
-  d=d*.88^pw(S,'ward')*(1-min(.5,fields(S,N).ard[i]))
+  d=d*.88^pw(S,'ward')*(1-min(.5,fields(S,N).ard[i]))*fields(S,N).bd[i]*(N.sg[1]>0 and N.net.lit[i] and .55 or 1)
   local hi,o=heroAt(S),S.occ[i]
   if S.hero.sk.d>0 and hi and D[hi][i]<=2 and (i==HQ or o and not isU(o.k)) then d=d*(1-.15*S.hero.sk.d) end
   if i==HQ then
@@ -449,7 +477,8 @@ local function hurt(S,N,i,d,who)
   o.hp=o.hp-d insert(N.fx,{t='hit',a=i}) local m=M(S,o)
   if m.thorns then strike(S,N,who,(d+8)*m.thorns*1.5) if m.tstun and rnd(S)<m.tstun then who.st=1.2 end end
   if o.hp<=0 then
-    S.occ[i]=false insert(N.lost,{k=o.k,i=i,lv=o.lv,br=o.br}) N.v=N.v+1 insert(N.fx,{t='fall',a=i,k=o.k})
+    if C.unit[o.k] then S.fallen=S.fallen or {} insert(S.fallen,{nm=o.nm,k=o.k,br=o.br or '',xp=o.xp or 0,pr=o.pr or 0,sz=o.sz or 0,kl=o.kl or 0,at=S.day,by=who.k}) end
+    S.occ[i]=false insert(N.lost,{k=o.k,i=i,lv=o.lv,br=o.br,nm=o.nm}) N.v=N.v+1 insert(N.fx,{t='fall',a=i,k=o.k})
     if o.k=='beacon' then renet(S,N) end
   end
 end
@@ -471,9 +500,9 @@ end
 local function seen(S) return S.sig==3 end
 local PROD={lumber=true,farm=true,shrine=true}
 local function target(S,e)
-  if e.flee then return e.home end
+  if e.flee then return e.home end if E.dimmed then return HQ end
   local b,bd,near=HQ,1e9,D[e.c]
-  if e.k=='bulg' then bd=near[HQ]+1 elseif e.k=='spirit' or C.enemy[e.k].boss then return HQ end
+  if e.k=='bulg' then bd=near[HQ]+1 elseif e.k=='spirit' or e.k=='ghost' or C.enemy[e.k].boss then return HQ end
   for i=1,#cells do local o=S.occ[i]
     if o and near[i]<bd and (e.k=='bulg' and not isU(o.k) or e.k~='bulg' and (PROD[o.k] or e.k=='fly' and o.k=='beacon')) then bd=near[i] b=i end end
   return b
@@ -483,18 +512,27 @@ local function fl(e) return C.enemy[e.k].fl end
 local function douse(S,N,i) S.occ[i].off=4 insert(N.fx,{t='douse',a=i}) end
 
 -- 우두머리의 특기
+-- 체력이 반으로 줄면 싸우는 방식이 바뀐다
+local PH={boss='물이 차오른다! 봉화가 모두 꺼지고 원귀가 밀려온다',tiger='산군이 울부짖자 야광귀 떼가 몰려온다',horse='고삐가 끊어졌다! 쉬지 않고 내달린다',imugi='물기둥이 솟는다! 물벼락이 더 넓게 쏟아진다',bulg='온몸이 쇠로 뒤덮였다! 불덩이를 던져 녹여야 한다',dark='꺼진 봉화마다 어둑시니가 자라난다. 불을 지켜라'}
+E.PH=PH
+function E.phase(S,N,e)
+  e.ph=2 e.ds=1 e.atk=e.atk*1.2 N.phase={k=e.k,t=PH[e.k]} insert(N.fx,{t='ult',a=e.c})
+  local add=e.k=='boss' and 'spirit' or (e.k=='tiger' or e.k=='horse') and 'fast' or e.k=='imugi' and 'fly' or 'spirit'
+  for q=1,e.k=='bulg' and 2 or 4 do insert(N.sp,{k=add,s=e.s,c=NB[e.c][(q*2-1)%#NB[e.c]+1],t=N.t+q*.25}) end
+  if e.k=='boss' then for i=1,#cells do local o=S.occ[i] if o and o.k=='beacon' then o.off=3 insert(N.fx,{t='douse',a=i}) end end N.renet=true end
+end
 local BOSS={
   tiger=function(S,N,e)
     e.ds=8 for i=1,#cells do local o=S.occ[i] if o and isU(o.k) and D[i][e.c]<=2 then o.cd=max(o.cd or 0,2.5) end end insert(N.fx,{t='douse',a=e.c}) end,
-  horse=function(S,N,e) e.ds=6 e.dash=1.6 end,
+  horse=function(S,N,e) e.ds=e.ph and 2.4 or 6 e.dash=1.6 end,
   imugi=function(S,N,e)
-    e.ds=8 insert(N.fx,{t='douse',a=e.c})
-    for i=1,#cells do if S.occ[i] and D[i][e.c]<=2 then hurt(S,N,i,e.atk*.8,e) end end
+    e.ds=e.ph and 5 or 8 local R2=e.ph and 3 or 2 insert(N.fx,{t='douse',a=e.c})
+    for i=1,#cells do if S.occ[i] and D[i][e.c]<=R2 then hurt(S,N,i,e.atk*.8,e) end end
     if D[e.c][HQ]<=2 then hurt(S,N,HQ,e.atk*.8,e) end end,
   dark=function(S,N,e)
     e.ds=9 local b=where(function(i) local o=S.occ[i] return o and o.k=='beacon' and not ((o.off or 0)>0) end)
     sort(b,function(x,y) return D[e.c][x]<D[e.c][y] end)
-    for _,i in ipairs(slice(b,3)) do douse(S,N,i) end renet(S,N) end,
+    for _,i in ipairs(slice(b,3)) do douse(S,N,i) if e.ph then e.hp=min(e.mx,e.hp+e.mx*.03) end end renet(S,N) end,
   boss=function(S,N,e)
     e.ds=10 local b,bd=nil,99
     for i=1,#cells do local o=S.occ[i] if o and o.k=='beacon' and not ((o.off or 0)>0) and D[e.c][i]<bd then bd=D[e.c][i] b=i end end
@@ -504,7 +542,8 @@ local function spawn(S,N,s)
   local T,H,F,g=C.enemy[s.k],CH[S.ch],DIFF[S.diff],S.day-1
   local hp=H.hp*F.hp*C.eHp*C.eHpGrow^g*T.hp*(s.big and C.midBossHp*2 or s.gold and C.goldHp or T.boss and 1.8 or 1)
   N.id=N.id+1
-  insert(N.en,{id=N.id,k=s.k,big=s.big or T.boss and true,gold=s.gold,c=s.c,home=s.c,nx=0,p=0,hp=hp,mx=hp,atk=H.atk*F.atk*C.eAtk*C.eAtkGrow^g*T.atk*(s.big and 1.8 or s.gold and 1.4 or 1),cd=0,hits=0,s=s.s,ds=9,g=0,st=0,sl=0,dash=0})
+  local gh=s.gh and S.ghosts[s.gh] if gh then hp=hp*(1+.12*ulv(gh)+.35*gh.pr+.08*gh.sz)*(S.calm and .6 or 1) end
+  insert(N.en,{id=N.id,k=s.k,gh=s.gh,big=s.big or T.boss and true,gold=s.gold,c=s.c,home=s.c,nx=0,p=0,hp=hp,mx=hp,atk=H.atk*F.atk*C.eAtk*C.eAtkGrow^g*T.atk*(s.big and 1.8 or s.gold and 1.4 or 1),cd=0,hits=0,s=s.s,ds=9,g=0,st=0,sl=0,dash=0})
 end
 -- 요괴 한 마리의 한 걸음
 local function act(S,N,e,eng,F,dt)
@@ -514,12 +553,13 @@ local function act(S,N,e,eng,F,dt)
   if BOSS[e.k] then e.ds=e.ds-dt if e.ds<=0 then BOSS[e.k](S,N,e) if N.over>0 then return end end if e.dash>0 then e.dash=e.dash-dt end end
   local fly=fl(e)
   if e.nx>0 then
-    e.p=e.p+dt*C.eSpeed*(CH[S.ch].spd or 1)*(e.dash>0 and 3 or 1)*(e.sl>0 and .5 or 1)*(1-min(.6,F.slow[e.c]))*.9^pw(S,'frost')*C.enemy[e.k].sp/(S.terr[e.nx]=='sea' and not fly and 2 or 1)
+    e.p=e.p+dt*C.eSpeed*(CH[S.ch].spd or 1)*(e.dash>0 and 3 or 1)*(e.sl>0 and .5 or 1)*(N.sg[4]>0 and N.net.lit[e.c] and .5 or 1)*(1-min(.6,F.slow[e.c]))*.9^pw(S,'frost')*C.enemy[e.k].sp/(S.terr[e.nx]=='sea' and not fly and 2 or 1)
     if e.p<1 then return end
     e.c,e.nx,e.p=e.nx,0,0
     if e.flee and e.c==e.home then e.gone=true return end
   end
-  if not fly and not e.flee and e.g==0 then for _,j in ipairs(NB[e.c]) do local o=S.occ[j]
+  if N.dim then e.g=0 end
+  if not fly and not e.flee and not N.dim and e.g==0 then for _,j in ipairs(NB[e.c]) do local o=S.occ[j]
     if o and isU(o.k) and UO(S,o).melee and (eng[j] or 0)<(o.k=='hero' and 5 or 4)+(M(S,o).hold or 0) then e.g=j eng[j]=(eng[j] or 0)+1 break end end end
   local to
   if e.g>0 then to=e.g else
@@ -528,7 +568,7 @@ local function act(S,N,e,eng,F,dt)
       local d,b=dmap(S,N,tg,fly and 'f' or e.k=='spirit' and 's' or 'g'),NB[e.c][1]
       for _,j in ipairs(NB[e.c]) do if d[j]<d[b] or d[j]==d[b] and ((j-1)*7+e.id)%5<((b-1)*7+e.id)%5 then b=j end end
       local o=S.occ[b]
-      if not fly and not e.flee and (b==HQ or o and not (e.k=='spirit' and o.k=='wall')) then to=b else e.nx=b end
+      if not fly and not e.flee and (b==HQ or o and not N.dim and not (e.k=='spirit' and o.k=='wall')) then to=b else e.nx=b end
     end
   end
   if not to or e.cd>0 then return end
@@ -547,7 +587,8 @@ local function shoot(S,N,i,o,F,dt)
   if cn then if not N.net.lit[i] then return end elseif not isU(o.k) then return end
   o.cd=(o.cd or 0)-dt if o.cd>0 then return end
   local U=o.k=='cannon' and C.build.cannon or cn and {rg=m.grg} or UO(S,o)
-  local rg=range(S,o,i)+(o.k=='archer' and S.sig==2 and 1 or 0)
+  local lt,mel=N.net.lit[i],not cn and U.melee
+  local rg=range(S,o,i)+(o.k=='archer' and S.sig==2 and 1 or 0)+(mel and lt and N.sg[3]>0 and 1 or 0)
   local b,bs=nil,-1e9
   for _,e in ipairs(N.en) do local d=reach(i,e)
     if d<=rg and e.hp>0 and not (e.k=='spirit' and not e.big and not seen(S) and not m.seen and not N.net.lit[e.c] and d>1) then
@@ -555,7 +596,7 @@ local function shoot(S,N,i,o,F,dt)
       if s>bs+EPS then bs=s b=e end
     end end
   if not b then return end
-  o.cd=(cn and 1.6 or 1)*m.cd/(1+.12*pw(S,'haste'))
+  o.cd=(cn and 1.6 or 1)*m.cd/(1+.12*pw(S,'haste'))/(not mel and lt and N.sg[2]>0 and 1.7 or 1)
   local k,boss=ty(b),C.enemy[b.k].boss
   local a=attack(S,o)*C.signal[S.sig].atk*(S.sig==3 and k=='spirit' and C.signal[3].sp or 1)
   if not N.net.lit[i] then a=a*.5 end
@@ -564,7 +605,8 @@ local function shoot(S,N,i,o,F,dt)
     if S.hungry and o.k~='hero' then a=a*.5 end if S.nodes.m1 then a=a*1.15 end
     if S.nodes.m2 and S.terr[i]=='forest' then a=a*1.3 end if o.ch then a=a*2 end
     a=a*(U.rg>1 and 1+.2*pw(S,'fire') or 1+.22*pw(S,'blade')) if N.buff>0 then a=a*2 end
-    a=a*(1+F.aura[i])
+    a=a*(1+F.aura[i])*F.ba[i] if lt then a=a*(1+C.morale*min(10,N.net.n)) if mel and N.sg[3]>0 then a=a*2 end end
+    if N.amb>0 then a=a*N.ambm end
   end
   a=a*(m.vs[k] or 1)*((boss or b.big) and m.vs.boss or 1)
   local cr,cp=false,(m.crit or 0)+(card(S,'crit')>0 and .09*pw(S,'crit') or 0)
@@ -583,6 +625,10 @@ local function shoot(S,N,i,o,F,dt)
 end
 local function step(S,N)
   local dt=C.step N.t=N.t+dt
+  if N.renet then N.renet=nil renet(S,N) end
+  for k=1,5 do if N.sg[k]>0 then N.sg[k]=N.sg[k]-dt end end if N.amb>0 then N.amb=N.amb-dt end if N.dimcd>0 then N.dimcd=N.dimcd-dt end
+  if N.dim then N.dim=N.dim+dt if N.dim>=C.dim.max then E.relight(S,N) end else N.fl=min(C.flame.max,N.fl+dt*E.flow(S,N)) end
+  E.dimmed=N.dim and true or false
   if N.force>0 then N.force=N.force-dt if N.force<=0 then renet(S,N) end end
   if N.buff>0 then N.buff=N.buff-dt end if N.stun>0 then N.stun=N.stun-dt end
   local hi=heroAt(S) if hi and S.hero.sk.b>0 then local o=S.occ[hi] o.hp=min(hpOf(S,o),o.hp+dt*3*S.hero.sk.b) end
@@ -593,6 +639,13 @@ local function step(S,N)
   if N.stun<=0 then for _,e in ipairs(N.en) do act(S,N,e,eng,F,dt) if N.over>0 then return end end end
   N.en=keep(N.en,function(e) return not e.gone end)
   local on=false for i=1,#cells do local o=S.occ[i] if o and (o.off or 0)>0 then o.off=o.off-dt if o.off<=0 then o.off=0 on=true end end end
+  -- 지키는 이가 곁에 없는 봉수대는 요괴가 붙으면 꺼진다
+  if N.t>=(N.gd or 0) then N.gd=N.t+.4
+    for i=1,#cells do local o=S.occ[i] if o and o.k=='beacon' then
+      local foe,own=false,false for _,e in ipairs(N.en) do if D[i][e.c]<=1 and not e.flee then foe=true break end end
+      if foe then for _,j in ipairs(NB[i]) do local u=S.occ[j] if u and isU(u.k) then own=true break end end
+        if not own then if not ((o.off or 0)>0) then insert(N.fx,{t='douse',a=i}) on=true end o.off=max(o.off or 0,1.6) end end
+    end end end
   if on then renet(S,N) end
   local gr,bt,rg=C.eHpGrow^(S.day-1),card(S,'bolt'),card(S,'ring')
   if N.combo>0 and N.t-N.ct>2.2 then N.combo=0 end
@@ -610,16 +663,33 @@ local function step(S,N)
     for _,e in ipairs(N.en) do if e.hp>0 then for b in pairs(N.net.live) do if D[b][e.c]<=r0 then
       strike(S,N,e,1.8*rg*syn(S,'ring')*gr*(S.evo.ring and 2 or 1)) break end end end end
   end
-  for i=1,#cells do local o=i==HQ and N.hqo or S.occ[i] if o then shoot(S,N,i,o,F,dt) end end
+  if not N.dim then for i=1,#cells do local o=i==HQ and N.hqo or S.occ[i] if o then shoot(S,N,i,o,F,dt) end end end
   N.en=keep(N.en,function(e) return e.hp>0 end)
   if N.t>=C.nightSec or #N.sp==0 and #N.en==0 then N.over=1 end
+end
+-- 봉화 신호: 불길을 써서 이어진 불빛 안의 부대에게 명령한다
+function E.flow(S,N) return C.flame.base+C.flame.per*min(8,N.net.n)+(S.flx or 0) end
+function E.canSign(S,N,k) local g=C.signs[k] return N.over==0 and not N.dim and N.net.n>=g.need and N.fl>=g.cost end
+function E.sign(S,N,k)
+  if not E.canSign(S,N,k) then return false end local g=C.signs[k] N.fl=N.fl-g.cost N.used=(N.used or 0)+1
+  local function on(q) N.sg[q]=max(N.sg[q],g.sec) end on(k) if k==5 then on(1) on(2) on(3) end
+  if k==1 or k==5 then for i=1,#cells do local o=S.occ[i] if o and isU(o.k) and N.net.lit[i] then local m=hpOf(S,o) o.hp=min(m,o.hp+m*.15) end end end
+  if k==5 then local gr=C.eHpGrow^(S.day-1) for _,e in ipairs(N.en) do for b in pairs(N.net.live) do if D[b][e.c]<=2 then strike(S,N,e,42*gr*(e.k=='dark' and 2 or 1)) break end end end N.en=keep(N.en,function(e) return e.hp>0 end) end
+  insert(N.fx,{t='sig',a=HQ,k=k}) return true
+end
+-- 불 끄기: 요괴는 부대를 보지 못하고 지나친다. 다시 켜면 숨었던 만큼 세게 친다
+function E.dim(S,N) if N.dim or N.dimcd>0 or N.over>0 then return false end N.dim=0 N.v=N.v+1 insert(N.fx,{t='dim',a=HQ}) return true end
+function E.relight(S,N)
+  if not N.dim then return false end local t=N.dim N.dim=nil N.dimcd=C.dim.cd E.dimmed=false N.v=N.v+1 if t<C.dim.min then return true end
+  N.amb=4 N.ambm=1.2+.28*t for _,e in ipairs(N.en) do if N.net.lit[e.c] then e.st=max(e.st,C.enemy[e.k].boss and .5 or .6+.2*t) e.nx,e.p=0,0 end end
+  insert(N.fx,{t='amb',a=HQ}) return true
 end
 -- 플레이어가 던지는 불덩이
 local function toss(S,N,c)
   if N.over>0 or N.t<N.tr then return false end
   N.tr=N.t+C.toss.cd insert(N.fx,{t='toss',a=c})
   for _,e in ipairs(N.en) do local d=min(D[e.c][c],e.nx>0 and D[e.nx][c] or 9)
-    if d<=C.toss.r then strike(S,N,e,C.toss.dmg*C.eHpGrow^(S.day-1)*(d>0 and .7 or 1)) end end
+    if d<=C.toss.r then if e.k=='bulg' then e.melt=N.t+6 end strike(S,N,e,C.toss.dmg*C.eHpGrow^(S.day-1)*(d>0 and .7 or 1)) end end
   N.en=keep(N.en,function(e) return e.hp>0 end) return true
 end
 local function ultCost(S) return C.ult-S.hero.sk.e end
@@ -654,7 +724,9 @@ local function endNight(S,N)
     if (o.br or '')~='' and NL.lit[i] then local m=M(S,o) S.coin=S.coin+(m.coin or 0) h.sp=h.sp+(m.spd or 0) end
     if C.unit[o.k] then o.xp=o.xp+ex end end end
   S.wood=S.wood+h.wood S.food=S.food+h.food-up S.sp=S.sp+h.sp S.hungry=S.food<0 if S.food<0 then S.food=0 end
-  S.pend=S.pend+N.pend see(S)
+  S.pend=S.pend+N.pend see(S) E.dimmed=false
+  for i=1,#cells do local o=S.occ[i] if o and C.unit[o.k] and (o.kl or 0)>((S.ace or {}).kl or 0) then S.ace={nm=o.nm,k=o.k,br=o.br or '',kl=o.kl} end end
+  h.back={} for _,q in ipairs(S.back or {}) do local g=S.ghosts[q] local i=E.putFree(S,g.k,g.xp,g.pr,g) if i then insert(h.back,g.nm) end end S.back=nil
   if S.day>=C.days then S.fin='win' else S.day=S.day+1 dawnCmd(S) end
   h.lvUp,h.fell,h.up,h.kills,h.lost,h.stole=lvUp,fell,up,N.kills,#N.lost,N.stole return h
 end
@@ -707,10 +779,23 @@ local function putUnit(S,k,xp,pr)
     local v=-1e9 for _,q in ipairs(sd) do v=max(v,along(c,q,k=='archer' and 1.8 or 2.8,.3)) end
     for _,j in ipairs(NB[i]) do if S.occ[j] and isU(S.occ[j].k) then v=v-.25 end end
     if v>bs+EPS then bs=v b=i end end end
-  if b then S.occ[b]={k=k,xp=max(xp,S.nodes.m4 and 3 or 0),pr=pr,br=rbr(S,pr),free=true,lv=1} S.occ[b].hp=hpOf(S,S.occ[b]) return b end
+  if b then S.occ[b]={k=k,xp=max(xp,S.nodes.m4 and 3 or 0),pr=pr,br=rbr(S,pr),free=true,lv=1} christen(S,S.occ[b]) S.occ[b].hp=hpOf(S,S.occ[b]) return b end
   for j=1,#cells do local o=S.occ[j] if o and o.k==k then
     o.xp=(o.xp or 0)+xp+4 if pr>(o.pr or 0) then o.br=(o.br or '')..rbr(S,pr-(o.pr or 0)) o.pr=pr end o.hp=hpOf(S,o) return j end end
   S.food=S.food+15
+end
+function E.putFree(S,k,xp,pr,g)
+  local i=putUnit(S,k,xp,pr or 0) local o=i and S.occ[i] if not o then return end
+  if g and o.xp==max(g.xp,S.nodes.m4 and 3 or 0) then o.nm,o.sz=g.nm,g.sz if #g.br==(o.pr or 0) then o.br=g.br end o.hp=hpOf(S,o) end christen(S,o) return i
+end
+function E.xpAll(S,n) for i=1,#cells do local o=S.occ[i] if o and C.unit[o.k] then o.xp=(o.xp or 0)+n o.hp=hpOf(S,o) end end end
+-- 오늘 일어날 사건을 정한다. 미뤄 둔 일이 먼저다
+function E.eventOf(S,list)
+  if S.evd==S.day then return end
+  for q,l in ipairs(S.later or {}) do if l.day<=S.day then remove(S.later,q) S.evd=S.day return l.id end end
+  S.evd=S.day if S.day<2 or S.day>7 or rnd(S)>.75 then return end
+  S.evs=S.evs or {} local c=keep(list,function(e) return not e.later and not S.evs[e.id] end) if #c==0 then return end
+  local e=pick(S,c) S.evs[e.id]=true return e.id
 end
 local UN={archer='궁수',spear='창병',monk='승병'}
 local RN={wood={'목재',1.3},food={'군량',1.1},sp={'신력',.28}}
@@ -781,13 +866,15 @@ local function autoOne(S,st)
     return b and build(S,k,b)
   end
   local function crop(k) return pl(k,function(i) return yieldAt(S,k,i,N) end) end
+  local function back(i) local v=along(cells[i],sd[(un+S.day)%#sd+1],1.8,.25)+(S.terr[i]=='mount' and .3 or 0) for _,j in ipairs(NB[i]) do local u=S.occ[j] if u and (u.k=='wall' or isU(u.k) and UO(S,u).melee) then v=v+.8 break end end return v end
   local function front(i) return along(cells[i],sd[(un+S.day)%#sd+1],2.6,.25)+(S.terr[i]=='forest' and .4 or 0) end
   if count(S,'lumber')<1 and crop'lumber' then return true end
   if count(S,'farm')<1 and crop'farm' then return true end
   if un<want and inc.food-up>-6 then
     local k=BEST[p.main]
     if count(S,k)>=ceil(want/2) then k=sort({'archer','spear','monk'},function(a,b) return count(S,a)<count(S,b) end)[1] end
-    if pl(k,front) then return true end
+    if count(S,'archer')>count(S,'spear')+count(S,'monk') and k=='archer' then k='spear' end
+    if pl(k,k=='archer' and back or front) then return true end
   end
   if inc.food-up<4 and crop'farm' then return true end
   if count(S,'beacon')<min(st.b or 6,S.day*2) and pl('beacon',function(i)
@@ -805,7 +892,7 @@ local function autoOne(S,st)
       for i=1,#cells do if f(S.occ[i],i) and canUp(S,i) then if upgrade(S,i) then return true end break end end
     end
   end
-  return pl('cannon',front) or pl(BEST[p.main],front) or train(S)
+  return pl('cannon',front) or pl(BEST[p.main],BEST[p.main]=='archer' and back or front) or train(S)
 end
 local function auto(S,st)
   st=st or {} local p,done,ha=S.plans[S.day],0,heroAt(S)

@@ -3,7 +3,7 @@ local G,U,A,B,X
 local utf8=require'utf8'
 function love.load(arg)
   math.randomseed(os.time())
-  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board' WEB=require'game.web' MUSIC=require'game.music' STORY=require'game.story'
+  A=require'game.art' A.load() U=require'game.ui' G=require'game.state' X=require'game.sound' X.load() B=require'game.board' WEB=require'game.web' MUSIC=require'game.music' STORY=require'game.story' REPORT=require'game.report'
   require'game.play' HUD=require'game.hud' LUCK=require'game.luck' SCREEN=require'game.screens'
   G.load() G.ov='title' U.resize() if not G.meta.story then STORY.intro(function() G.meta.story=true G.ov='title' G.save() end) end love.keyboard.setKeyRepeat(true)
 end
@@ -28,7 +28,7 @@ function love.draw()
     B.draw(G.dt or 0) scaled(HUD.draw) if not G.mod then U.key=nil end
   end
   if G.ov=='story' then scaled(STORY.draw) elseif G.ov then scaled(function() U.page(G.ov,SCREEN[G.ov]) end) end
-  if G.mod then local m=G.mod scaled(function() U.modal(function(f) if G.mod==m then (LUCK[m[1]] or SCREEN[m[1]])(f,m[2]) end end) end) end
+  if G.mod then local m=G.mod scaled(function() U.modal(function(f) if G.mod==m then (LUCK[m[1]] or SCREEN[m[1]])(f,m[2],m[3]) end end) end) end
   if G.ov~='story' then scaled(toast) end
 end
 local function pos(x,y) return x/U.u,y/U.u end
@@ -56,7 +56,7 @@ function love.keypressed(k)
     elseif G.ov=='fallen' or G.ov=='result' then return
     elseif G.ov then P.close() elseif G.tool or G.sel or G.moving then P.desel() elseif G.phase=='dusk' then P.back() else P.menu() end
   elseif not G.ov and not G.mod then
-    if G.phase=='night' then if k=='1' or k=='2' or k=='3' then P.speed(tonumber(k)) elseif k=='space' then P.pause() end
+    if G.phase=='night' then if k:match'^[1-5]$' then P.sign(tonumber(k)) elseif k=='d' then P.dim() elseif k=='tab' then P.speed(G.speed%3+1) elseif k=='space' then P.pause() end
     elseif G.phase=='day' and k=='z' and love.keyboard.isDown('lctrl','rctrl','lgui','rgui') then P.undo() end
   end
 end

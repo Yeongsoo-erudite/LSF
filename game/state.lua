@@ -4,7 +4,7 @@ local C,TREE,HEROES,CARDS,EVO=data.C,data.TREE,data.HEROES,data.CARDS,data.EVO
 local G={phase='title',sel=nil,tool=nil,moving=nil,merging=false,undo={},hist={},msg='',speed=1,paused=false,acc=0,fx={},dark=0,shake=0,time=0,timers={},toasts={},party={},act={}}
 local FILE='save.json'
 
-local function newMeta() return {souls=0,nodes={},fork='b3a',runs=0,best=0,wins=0,clear=0,ch=1,hx={},names={},hero='hangyeol',dex={},root={},dexP=0,diff='normal',speed=1} end
+local function newMeta() return {souls=0,nodes={},fork='b3a',runs=0,best=0,wins=0,clear=0,ch=1,hx={},names={},hero='hangyeol',dex={},root={},fallen={},evs={},dexP=0,diff='normal',speed=1} end
 G.meta=newMeta()
 
 function G.after(t,f) G.timers[#G.timers+1]={t=G.time+t,f=f} end
@@ -15,7 +15,7 @@ function G.tick(dt)
 end
 
 ------------------------------------------------------------ 이름과 설명
-G.DESC={beacon='주변 2칸을 밝히고 3칸 안의 봉수대와 이어진다. 3곳마다 명령 +1. 숫자는 새로 밝아질 칸 수.',lumber='매일 목재. 숲에서 +50%, 본진에서 멀수록 더 번다.',farm='매일 군량. 들에서 +50%, 본진에서 멀수록 더 번다.',shrine='매일 신력. 비기에 쓴다.',wall='적의 길을 막는다. 원귀와 그슨새는 지나간다.',cannon='사거리 3칸. 맞은 곳 주변까지 피해를 준다. 불이 켜져 있어야 쏜다.',archer='사거리 3칸, 산에서 +1. 그슨새에게 2배, 원귀에게 절반.',spear='곁의 적을 셋까지 붙잡는다. 야광귀에게 2배, 그슨새에게 절반.',monk='곁의 적을 셋까지 붙잡는다. 원귀에게 피해 2배.'}
+G.DESC={beacon='주변 2칸을 밝히고 3칸 안의 봉수대와 이어진다. 2곳마다 명령 +1. 숫자는 새로 밝아질 칸 수.',lumber='매일 목재. 숲에서 +50%, 본진에서 멀수록 더 번다.',farm='매일 군량. 들에서 +50%, 본진에서 멀수록 더 번다.',shrine='매일 신력. 비기에 쓴다.',wall='적의 길을 막는다. 원귀와 그슨새는 지나간다.',cannon='사거리 3칸. 맞은 곳 주변까지 피해를 준다. 불이 켜져 있어야 쏜다.',archer='사거리 3칸, 산에서 +1. 그슨새에게 2배, 원귀에게 절반.',spear='곁의 적을 셋까지 붙잡는다. 야광귀에게 2배, 그슨새에게 절반.',monk='곁의 적을 셋까지 붙잡는다. 원귀에게 피해 2배.'}
 G.EDESC={spirit='본진으로 곧장 오며 목책을 통과한다. 어두운 칸에서는 보이지 않는다. 승병이 강하다.',fly='날아와 봉수대와 생산 건물을 노린다. 궁수가 강하다.',fast='빠르게 달려와 자원을 훔쳐 달아난다. 창병이 강하다.',boss='봉화를 하나씩 꺼뜨린다.',tiger='포효로 곁의 병사를 멈춰 세운다.',horse='이따금 세 배로 빠르게 달려든다.',imugi='날아와 물벼락으로 둘레를 한꺼번에 친다.',bulg='가까운 시설부터 먹어 치우며 체력을 되찾는다.',dark='봉화를 셋씩 한꺼번에 삼킨다.'}
 G.ORD={'첫째','둘째','셋째','넷째','다섯째','여섯째','일곱째','여덟째'}
 G.HT={'각성','영웅','전설'}
@@ -36,7 +36,7 @@ local function fix(s)
   if s['end'] then return end
   for k,v in pairs(E.LUCK()) do if s[k]==nil then s[k]=v end end
   for _,k in ipairs(FLAGS) do if s[k]==0 then s[k]=false end end
-  s.moves,s.spins,s.pend,s.root=s.moves or 0,s.spins or 0,s.pend or 0,s.root or {}
+  s.fallen,s.ghosts,s.evs=s.fallen or {},s.ghosts or {},s.evs or {} s.moves,s.spins,s.pend,s.root=s.moves or 0,s.spins or 0,s.pend or 0,s.root or {}
   if not s.hero or #s.occ~=#E.cells then return end
   s.hero.br=s.hero.br or '' if s.hero.free==0 then s.hero.free=false end
   local function t(l) return ({'','a','aa'})[E.tier(l)+1] end

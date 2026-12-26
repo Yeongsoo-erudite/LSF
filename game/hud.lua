@@ -52,7 +52,7 @@ local function floats(x,y,w,h)
   if not G.lock'luck' then float(x+8,y+8,78,56,'wild',{'놀이판 '..(S.fest>0 and '잔치!' or S.spins>=E.perDay(S) and '내일' or c0>0 and c0..'냥' or '무료')},function() P.desel() if S.sl then E.finishSpin(S) end G.mod={'board'} end,{on=c0==0 or S.fest>0}) end
   float(x+w-86,y+8,78,56,'auto',{'알아서 배치'},P.auto,{off=S.cmd<1})
   local p,nx=S.plans[S.day],S.nodes.s3 and S.plans[S.day+1]
-  local l={C.enemy[p.main].n..' '..#E.waves(S),'<b>'..H.dirs(p)..'</b>'} if nx then l[3]='내일 '..C.enemy[nx.main].n l[4]=H.dirs(nx) end
+  local l={C.enemy[p.main].n..' '..#E.waves(S),'<b>'..H.dirs(p)..'</b>'} for _,g in ipairs(S.ghosts or {}) do if g.day==S.day and not g.done then l[3]='<b>원귀 부대</b>' end end if nx then l[#l+1]='내일 '..C.enemy[nx.main].n l[#l+1]=H.dirs(nx) end
   local fh=42+#l*15 float(x+8,y+h-fh-8,84,fh,S.day==C.days and CH[S.ch].boss or p.main,l,P.foe)
   if not G.lock'hire' then float(x+w-86,y+h-80,78,72,'coin',{S.hired and '품꾼 옴' or '품꾼 '..E.hireCost(S)..'냥','명령 +1'},P.hire,{off=S.hired or S.coin<E.hireCost(S)}) end
 end
@@ -79,7 +79,7 @@ local function selected()
     add{'성장',function() G.ov='hero' end,{sub=S.hero.pt>0 and S.hero.pt..'점' or nil}} if S.hero.free then mv[3]={sub='무료'} end add(mv)
     return '<b>'..G.heroName(S.hero.id)..'</b> '..G.nameOf(S.hero.id,S.hero.br)..' '..S.hero.lv..'단. '..G.statLine(i)..'. '..(pd and '<b>새 직업을 고를 수 있습니다!</b>' or G.textOf(S.hero.id,S.hero.br)),a end
   if E.isU(o.k) then
-    local l,p=E.ulv(o),o.pr or 0 local x='<b>'..G.nameOf(o.k,o.br)..'</b> '..l..'단, <b>'..E.men(S,o)..'명</b>. '..G.statLine(i)..'. '
+    local l,p=E.ulv(o),o.pr or 0 local bd=E.bond(S,i) local x='<b>'..G.nameOf(o.k,o.br)..'</b> '..(o.nm and o.nm..', ' or '')..l..'단, <b>'..E.men(S,o)..'명</b>. '..G.statLine(i)..'. '..(bd.n and '<b>'..bd.n..'</b>: '..bd.t..'. ' or '')..(bd.m and bd.m..'. ' or '')
     if p>1 then x=x..G.textOf(o.k,o.br)..'. 더 오를 곳이 없다.' else
       local n={} for _,b in ipairs(E.branches(S,i)) do n[#n+1]='<b>'..G.nameOf(o.k,b)..'</b>' end
       x=x..(l>=C.promoteLv[p+1] and '지금' or C.promoteLv[p+1]..'단부터')..' 승급: '..table.concat(n,' 또는 ')..'.'
@@ -127,11 +127,18 @@ local function duskPanel(f)
       U.text(s.n,x+8,y+7,86,{c=U.th.fire,bold=true,al=al}) U.text('목재 '..s.w..(k==E.advise(S) and ', 추천' or ''),x+8,y+31,80,{f='s',c=ink,al=al}) U.text(s.d,x+98,y+(h-U.th2(s.d,'s',w-106))/2,w-106,{f='s',c=ink,al=al}) end}) f:gap(68) end
   f:row({{'낮으로',P.back}},40)
 end
+local function torch(x,y,n,on,al) for q=0,n-1 do U.rect(x+q*9+2,y+8,3,10,'#8a5634',al) if on then A.col('#ffffff',al) A.put('f_s'..math.floor(G.time*9+q)%4,x+q*9+3,y+10,1) else U.rect(x+q*9+1,y+4,5,4,'#6b5a8a',al) end end end
 local function nightPanel(f)
-  local S,N=G.S,G.N
-  info('새벽까지 <b>'..math.max(0,math.ceil(C.nightSec-N.t))..'초</b>. 남은 요괴 '..#N.en+#N.sp..'. 본진 체력 '..math.max(0,math.ceil(S.hq))..'. 엽전 +'..N.coin..'. '..(N.t>=N.tr and '<b>지도를 눌러 불덩이를 던지세요</b>' or '불덩이 준비 중'),f.x,f.y,f.w) f:gap(72)
-  local t={{G.paused and '계속' or '멈춤',P.pause,{on=G.paused}}} for k=1,3 do t[#t+1]={k..'배',function() P.speed(k) end,{on=G.speed==k}} end f:row(t,48)
-  f:row({{HEROES[S.hero.id].un,P.ult,{go=true,sub='신력 '..E.ultCost(S)..', '..N.ult..'회 남음',off=S.sp<E.ultCost(S) or N.ult<1 or not E.heroAt(S)}}},60)
+  local S,N=G.S,G.N local dimmed=N.dim and true or false
+  local tip=dimmed and '<b>불을 껐습니다.</b> 요괴가 부대를 보지 못하고 지나칩니다. 다시 켜면 '..('%.1f'):format(1.2+.28*N.dim)..'배로 기습합니다.' or '새벽까지 <b>'..math.max(0,math.ceil(C.nightSec-N.t))..'초</b>. 본진 체력 '..math.max(0,math.ceil(S.hq))..'. '..(N.t>=N.tr and '<b>지도를 눌러 불덩이를 던지세요</b>' or '불덩이 준비 중')
+  info(tip,f.x,f.y,f.w) f:gap(48)
+  -- 불길: 이어진 봉수대가 많을수록 빨리 찬다
+  local m,cy=C.flame.max,f.y U.text('불길',f.x+3,cy-2,40,{f='s'}) local bx,bw=f.x+36,f.w-122 U.rect(bx-2,cy,bw+4,12,U.th.line) U.rect(bx,cy+2,bw,8,'#453b86') U.rect(bx,cy+2,math.floor(bw*N.fl/m),8,N.fl>=m and '#fff3b0' or '#ff8f2b') for q=1,m-1 do U.rect(bx+math.floor(bw*q/m),cy+2,1,8,U.th.line) end U.text('봉수대 '..N.net.n,f.x+f.w-80,cy-2,77,{f='s',a='r',c='#ffc83d'}) f:gap(20)
+  f:grid(5,5,72,function(k,x,y,w,h) local g=C.signs[k] local ok,on,lack=E.canSign(S,N,k),N.sg[k]>0,N.net.n<g.need
+    U.button(x+2,y+2,w-4,h-4,'',function() P.sign(k) end,{on=on,off=not ok and not on,draw=function(a,b,ww,hh,ink,al) torch(a+(ww-k*9)/2+1,b+4,k,ok or on,al) U.text(g.n,a,b+25,ww,{f='s',a='c',c=ink,al=al}) U.text(on and math.ceil(N.sg[k])..'초' or lack and '봉수대 '..g.need or '불길 '..g.cost,a,b+42,ww,{f='s',a='c',c=lack and '#ff9a8a' or ink,al=al}) end}) end)
+  f:gap(-2)
+  f:row({{HEROES[S.hero.id].un,P.ult,{go=true,sub='신력 '..E.ultCost(S)..', '..N.ult..'회',wt=1.25,off=S.sp<E.ultCost(S) or N.ult<1 or not E.heroAt(S)}},{dimmed and '불 켜고 기습!' or '불 끄기',P.dim,{on=dimmed,sub=dimmed and '' or N.dimcd>0 and math.ceil(N.dimcd)..'초 뒤' or '숨었다 친다',off=not dimmed and N.dimcd>0}}},54)
+  local t={{G.paused and '계속' or '멈춤',P.pause,{on=G.paused,f='s'}}} for k=1,3 do t[#t+1]={k..'배',function() P.speed(k) end,{on=G.speed==k,f='s'}} end f:row(t,34)
 end
 -- 지도 자리를 먼저 정하고(rect), 지도를 그린 다음 그 위에 단추를 올린다
 function H.rect()
@@ -145,9 +152,9 @@ end
 function H.draw()
   local m=H.m U.hit(m[1],m[2],m[3],m[4],function(x,y) P.cell(require'game.board'.pick(x*U.u,y*U.u)) end)
   local side=math.max(0,(m[3]-620)/2) floats(m[1]+side,m[2],m[3]-side*2,m[4]) top(H.t[1],H.t[2],H.t[3])
-  local b=G.banner if b then local t=G.time-b.t if t>2.4 then G.banner=nil else -- 밤의 시작과 우두머리 등장
+  local b=G.banner if b then local t=(G.time-b.t)*(b.long and .7 or 1) if t>2.4 then G.banner=nil else -- 밤의 시작과 우두머리 등장
     local e=math.min(1,t*4)*math.min(1,(2.4-t)*4) local by=m[2]+m[4]*.42 U.rect(m[1],by-34*e,m[3],68*e,'#1a0f2c',.86) U.rect(m[1],by-34*e-3,m[3],3,'#ffc83d') U.rect(m[1],by+34*e,m[3],3,'#ffc83d')
-    if e>.9 then local s=math.floor((1-math.min(1,t*2))*60) A.icon(b.k,m[1]+m[3]/2-140-s,by-30,60) U.text(b.a,m[1]+m[3]/2-64+s,by-29,260,{f='h',c='#fff6df'}) U.text(b.b,m[1]+m[3]/2-64+s,by+4,260,{c='#ffc83d'}) end end end
+    if e>.9 then local s=math.floor((1-math.min(1,t*2))*60) A.icon(b.k,m[1]+m[3]/2-140-s,by-30,60) U.text(b.a,m[1]+m[3]/2-64+s,by-29,260,{f='h',c='#fff6df'}) U.text(b.b,m[1]+m[3]/2-64+s,by+(b.long and 1 or 4),math.min(260,m[3]/2+54),{c='#ffc83d',f=b.long and 's' or 'm'}) end end end
   local f=U.flow(H.p[1],H.p[2],H.p[3])
   if G.phase=='day' then dayPanel(f) elseif G.phase=='dusk' then duskPanel(f) elseif G.phase=='night' and G.N then nightPanel(f) end
 end

@@ -23,9 +23,11 @@ LÖVE 11.5로 만든 도트 그래픽 전략 인크리멘털 게임입니다.
 | `game/screens.lua`, `game/tree.lua` | 표지, 주인공, 테크트리, 도감, 기억의 나무 |
 | `game/ui.lua`, `game/art.lua`, `game/sound.lua` | 화면 도구, 그림, 소리 |
 | `game/music.lua`, `assets/bgm_*.ogg` | 배경음악 여섯 곡. `python3 tools/make_music.py`로 다시 만든다(numpy, scipy, ffmpeg 필요) |
+| `game/events.lua` | 낮에 일어나는 사건과 선택지 |
+| `game/report.lua` | 판이 끝날 때 쓰는 장계와 그림 저장 |
 | `game/story.lua` | 도입 이야기와 장마다의 장면 |
 | `assets/sprites.png` | 도트 그림. `python3 tools/make_art.py`로 다시 만든다(Pillow 필요) |
 
-브라우저판은 LÖVE 엔진을 브라우저에서 돌리는 [love.js](https://github.com/Davidobot/love.js)(MIT)를 씁니다. `index.html`은 엔진을 켜는 시작 파일이고 게임은 모두 `game.love` 안의 Lua입니다. Lua를 고친 뒤에는 `game.love`를 다시 묶어야 반영됩니다: `zip -9 -r game.love main.lua conf.lua game assets README.md`. `love.js`는 저장을 바로 남기도록 한 줄 고쳤습니다.
+브라우저판은 LÖVE 엔진을 브라우저에서 돌리는 [love.js](https://github.com/Davidobot/love.js)(MIT)를 씁니다. `index.html`은 엔진을 켜는 시작 파일이고 게임은 모두 `game.love` 안의 Lua입니다. Lua를 고친 뒤에는 `game.love`를 다시 묶어야 반영됩니다: `zip -9 -r game.love main.lua conf.lua game assets README.md`. `love.js`는 저장을 바로 남기도록 한 줄, 소리를 한꺼번에 멈출 때 나던 엔진 오류를 세 군데 고쳤습니다.
 
 글꼴은 Galmuri(SIL OFL 1.1)이며 `assets/Galmuri-LICENSE.txt`에 사용 조건이 있습니다.

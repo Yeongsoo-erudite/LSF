@@ -117,6 +117,13 @@ function L.party(f,q)
   f:gap(4) if q.t and q.t~='' then f:t(q.t,{a='c'}) end
   if q.job then f:btn('직업 고르러 가기',P.job,{go=true}) else f:btn('좋다',P.unmod,{go=true}) end
 end
+local EV=require'game.events'
+function L.event(f,id)
+  local S,e=G.S,EV.by[id] f:h1(e.n,{f='h',a='c'}) if not U.dry then A.icon(e.ic,f.x+f.w/2-40,f.y,80) end f:gap(90) f:t(e.t)
+  for q=1,2 do local o=e[q] local known=G.meta.evs[id..q] f:btn(o[1],function() P.event(id,q) end,{go=q==1 and known,off=o[4] and S[o[4][1]]<o[4][2],sub=known and '지난 봄의 기억: '..o[2] or '어떻게 될지 모른다',h=math.max(60,46+U.th2(known and '지난 봄의 기억: '..o[2] or '','s',f.w-18))}) end
+  f:t('한 번 고른 선택은 다음 봄부터 결과가 보입니다.',{f='s',c=U.DARK.soft})
+end
+function L.eventend(f,id,q) local e=EV.by[id] f:h1(e.n,{f='h',a='c'}) if not U.dry then A.icon(e.ic,f.x+f.w/2-32,f.y,64) end f:gap(74) f:t(e[q][2],{a='c'}) f:btn('알겠다',P.unmod,{go=true}) end
 function L.pick(f,i)
   local S=G.S local k=G.kOf(i) local bs=E.branches(S,i) if #bs<2 then G.mod=nil return end
   local hero=k==S.hero.id local o=E.at(S,i)

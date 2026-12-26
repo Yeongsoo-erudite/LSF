@@ -3,6 +3,16 @@ local M={}
 
 -- 기본 수치
 M.C={
+  -- 봉화 신호: 횃불 수, 필요한 봉수대, 드는 불길, 이어지는 시간
+  signs={
+    {n='거두기',need=0,cost=2,sec=6,d='불빛 안 부대가 받는 피해 -45%, 체력 15% 회복'},
+    {n='사격',need=2,cost=3,sec=6,d='불빛 안 궁수와 포루가 1.7배 빨리 쏜다'},
+    {n='돌격',need=3,cost=4,sec=6,d='불빛 안 창병·승병 공격력 2배, 한 칸 더 멀리 친다'},
+    {n='눈부심',need=4,cost=5,sec=6,d='불빛 안 요괴가 절반 속도로 느려지고 받는 피해 +25%'},
+    {n='총공격',need=6,cost=8,sec=5,d='모든 봉수대가 불을 뿜고, 거두기·사격·돌격이 함께 걸린다'}},
+  flame={max=10,start=3,base=.05,per=.16}, -- 불길: 1초에 base + 이어진 봉수대마다 per
+  morale=.07, -- 불빛 안 부대: 이어진 봉수대마다 공격력
+  dim={min=1.5,max=6,cd=9},
   grow={cost={12,18,28,42,60},atk=0.12,hp=0.15,men=10}, -- 증원: 다섯 번까지, 한 번에 열 명
   days=8,
   nightSec=32,
@@ -14,7 +24,7 @@ M.C={
   start={wood=40,food=30,sp=5},
   cmd=4,
   cmdMax=8,
-  beaconPerCmd=3,
+  beaconPerCmd=2,
   light=2,
   link=3,
   costGrow=1.1,
@@ -34,8 +44,9 @@ M.C={
   promoteLv={3,5},
   build={beacon={n="봉수대",cost=10,hp=60},lumber={n="벌목장",cost=15,hp=40,out={"wood",10}},farm={n="둔전",cost=15,hp=40,out={"food",8}},shrine={n="서낭당",cost=25,hp=40,out={"sp",3}},wall={n="목책",cost=8,hp=160},cannon={n="포루",cost=30,hp=75,atk=16,rg=3}},
   unit={archer={n="궁수",cost=10,up=2,hp=66,atk=10,rg=3,good="fly",bad="spirit"},spear={n="창병",cost=10,up=2,hp=150,atk=13.5,rg=1,good="fast",bad="fly",melee=1},monk={n="승병",cost=12,up=2,hp=130,atk=12.5,rg=1,good="spirit",melee=1}},
-  enemy={spirit={n="원귀",hp=1,sp=0.5,atk=1},fly={n="그슨새",hp=0.8,sp=0.65,atk=1,fl=1},fast={n="야광귀",hp=0.6,sp=1.05,atk=0.7},boss={n="물귀신 장수",hp=9,sp=0.35,atk=3,ty="spirit",boss=1},tiger={n="새재의 범",hp=8,sp=0.6,atk=3.4,ty="fast",boss=1},horse={n="통곡하는 말",hp=8.5,sp=0.7,atk=3.2,ty="fast",boss=1},imugi={n="검은 이무기",hp=8,sp=0.42,atk=3.2,ty="fly",boss=1,fl=1},bulg={n="불가사리",hp=12,sp=0.4,atk=3.4,ty="fast",boss=1},dark={n="어둑시니",hp=12,sp=0.33,atk=3.8,ty="spirit",boss=1}},
-  eHp=26,
+  enemy={
+    ghost={n="돌아온 원귀",hp=3.2,atk=1.2,sp=0.85,ty="spirit"},spirit={n="원귀",hp=1,sp=0.5,atk=1},fly={n="그슨새",hp=0.8,sp=0.65,atk=1,fl=1},fast={n="야광귀",hp=0.6,sp=1.05,atk=0.7},boss={n="물귀신 장수",hp=9,sp=0.35,atk=3,ty="spirit",boss=1},tiger={n="새재의 범",hp=8,sp=0.6,atk=3.4,ty="fast",boss=1},horse={n="통곡하는 말",hp=8.5,sp=0.7,atk=3.2,ty="fast",boss=1},imugi={n="검은 이무기",hp=8,sp=0.42,atk=3.2,ty="fly",boss=1,fl=1},bulg={n="불가사리",hp=12,sp=0.4,atk=3.4,ty="fast",boss=1},dark={n="어둑시니",hp=12,sp=0.33,atk=3.8,ty="spirit",boss=1}},
+  eHp=31,
   eHpGrow=1.77,
   eAtk=4.8,
   eAtkGrow=1.38,
